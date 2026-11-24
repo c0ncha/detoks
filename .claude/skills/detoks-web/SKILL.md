@@ -30,5 +30,5 @@ Next.js **16** (App Router, Tailwind 4, React 19). It differs from older Next ve
 
 - `make e2e` starts the real ranker on a generated fixture (`e2e/fixture/make_fixture.py`, ffmpeg) at :8100 and `next dev` at :3100 with its own build dir, so it runs beside your dev servers. Debug with `npx playwright test --ui`.
 - Test what the viewer sees: roles, accessible names, text, a playing `<video>`. Helpers in `e2e/helpers.ts` (`expectClipPlaying`, `swipeToNext`, `playingCard`). `swipeToNext` waits for the swipe to land — never assert right after a wheel event.
-- Give new controls an accessible name (`aria-label`) and state (`aria-pressed`) — that is both accessibility and the test hook.
+- Give new controls an accessible name (`aria-label`) and state (`aria-pressed`) — that is both accessibility and the test hook. Labels that carry data use a `Name: value` form (the topic chip is `aria-label="Topic: Food"`) so tests can read the value.
 - Tests can't judge looks. After a visual change, screenshot the real app (real clips at `localhost:3000` with `make ranker` + `make web`) and look at it.

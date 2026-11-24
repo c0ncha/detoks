@@ -112,7 +112,11 @@ export default function VideoCard({ item, active, muted, onToggleMute, onLeave }
 
       {/* Caption: bottom-left, two lines max */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/85 via-ink/40 to-transparent px-4 pb-6 pr-20 pt-16 text-paper [text-shadow:0_1px_2px_rgba(0,0,0,.5)]">
-        <div className="mb-1 text-xs font-medium uppercase tracking-wider text-mist">{item.category}</div>
+        <span aria-label={`Topic: ${item.category}`}
+          className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-paper/25 bg-ink/30 px-2.5 py-0.5 text-xs font-medium text-paper backdrop-blur-sm">
+          <span aria-hidden className="size-1.5 rounded-full bg-sun" />
+          {item.category}
+        </span>
         <p className="line-clamp-2 text-[15px] font-medium leading-snug">{item.title}</p>
         {item.flagged && (
           <div className="mt-2 inline-block rounded-full bg-ochre/90 px-2.5 py-0.5 text-xs font-medium text-ink">
@@ -172,7 +176,8 @@ function WhySheet({ item, onClose }: { item: FeedItem; onClose: () => void }) {
         className="w-full rounded-t-3xl bg-night px-5 pb-8 pt-3 text-paper">
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-mist/40" />
         <h2 className="font-serif text-2xl">Why this video</h2>
-        <p className="mb-4 mt-1 text-sm text-mist">What the ranker weighed for this pick.</p>
+        <p className="mt-2 font-serif text-lg leading-snug text-paper">{item.why}</p>
+        <h3 className="mb-3 mt-6 text-[11px] font-medium uppercase tracking-wider text-mist">How the score adds up</h3>
         <ul className="space-y-3">
           {terms.map(([k, v]) => (
             <li key={k}>
