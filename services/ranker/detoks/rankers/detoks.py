@@ -18,7 +18,7 @@ import numpy as np
 
 from ..catalog import Catalog, Video
 from ..harm import FLAG_THRESHOLD
-from ..session import Session
+from ..session import Session, WatchEvent
 from ..users import UserProfile
 from .base import FiniteDailyFeed, RankContext, Ranked, Ranker, Term
 from .signals import mmr_rerank, session_preference
@@ -68,6 +68,8 @@ class DetoksRanker(Ranker):
     # Preference knobs: shares/comments/likes reinforce a topic; passive watch time barely does.
     WATCH_WEIGHT = 0.2
     ACTIVE_WEIGHT = 1.0
+    # Persistent learning: only deliberate choices teach Detoks; passive watch time does not.
+    ACTION_LEARNING_RATES = {"liked": 0.04, "shared": 0.08, "commented": 0.06}
 
     def __init__(self, catalog: Catalog, feed_size: int = 20, break_every_minutes: float = 10.0):
         super().__init__(catalog, FiniteDailyFeed(feed_size, break_every_minutes))
@@ -97,6 +99,9 @@ class DetoksRanker(Ranker):
         for r in ranked:
             r.why = self.explain(ctx, r)
         return ranked
+
+    def learn(self, learned: Counter[int], event: WatchEvent) -> None:
+        learned[event.root_id] += sum(r for action, r in self.ACTION_LEARNING_RATES.items() if getattr(event, action))
 
     INTEREST_THRESHOLD = 0.5  # preference (max = 1) at or above which a topic counts as "one of your interests"
 

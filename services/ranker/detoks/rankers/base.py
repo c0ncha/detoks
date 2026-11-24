@@ -13,10 +13,11 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from collections import Counter
 from typing import Callable, Literal
 
 from ..catalog import Catalog, Video
-from ..session import Session
+from ..session import Session, WatchEvent
 from ..users import UserProfile
 
 
@@ -117,6 +118,10 @@ class Ranker(ABC):
     @abstractmethod
     def rank(self, user: UserProfile, session: Session, candidates: list[Video]) -> list[Ranked]:
         """Return candidates (or a subset, if some are filtered out) in display order."""
+
+    def learn(self, learned: Counter[int], event: WatchEvent) -> None:
+        """Update this ranker's persistent per-viewer topic weights (Taste.learned) from one watch event.
+        Learn from the ranker's own objective. Default: learn nothing."""
 
     def explain(self, ctx: RankContext, r: Ranked) -> str:
         """One sentence telling the viewer why this video was picked. Override per ranker."""

@@ -15,6 +15,7 @@ def session_preference(user: UserProfile, session: Session, root_ids: list[int],
                        watch_weight: float = 0.0, active_weight: float = 0.0) -> dict[int, float]:
     """Blend long-run affinity with what happened this session; returns root_id -> [0, 1] (max = 1).
 
+    What this ranker learned about the viewer in earlier sessions (Taste.learned) adds to affinity.
     The viewer's "Show less" feedback scales a topic down *after* normalizing, so it bites even on
     their favorite topic.
 
@@ -25,8 +26,9 @@ def session_preference(user: UserProfile, session: Session, root_ids: list[int],
     total_secs = sum(secs.values()) or 1.0
     active = Counter(e.root_id for e in session.events if e.active)
     total_active = sum(active.values()) or 1
+    learned = session.taste.learned_for(session.ranker)
     raw = {
-        c: user.pref(c) + watch_weight * secs[c] / total_secs + active_weight * active[c] / total_active
+        c: user.pref(c) + learned[c] + watch_weight * secs[c] / total_secs + active_weight * active[c] / total_active
         for c in root_ids
     }
     top = max(raw.values(), default=1.0) or 1.0

@@ -51,6 +51,9 @@ The API and the simulation share `feed.next_batch`. Any change you make to a ran
 ### Viewer feedback ("Show less of this", "No videos like this")
 Stored per viewer in `Taste` (`detoks/taste.py`), shared by every ranker and kept across sessions. `POST /sessions/{id}/feedback {pid, kind}` with kind `less | undo_less | none | undo_none`. "Less" scales the topic's normalized preference by `LESS_FACTOR`; "none" removes the topic in `Ranker.playable`. New feedback kinds go in `Taste.apply` and `FEEDBACK_MESSAGES`.
 
+### What the algorithm learns about a viewer
+Each ranker's `learn(learned, event)` updates its own persistent topic weights in `Taste.learned` (Baseline: watch time; Detoks: likes, sends, comments only). `DELETE /users/{id}/taste` resets feedback and learning.
+
 ### Explain a pick to the viewer
 Each ranker's `explain(ctx, ranked)` returns one plain sentence, sent to the app as `why`. Keep it honest about the objective (Baseline says it predicts watch time).
 

@@ -1,8 +1,14 @@
 """What a viewer has told (or taught) the algorithm. Kept per viewer, across sessions.
 
-Explicit feedback is shared by every ranker: "Show less of this" scales a topic down, "No videos like
-this" removes it. Rankers read it through Session.taste; see rankers/signals.session_preference and
-Ranker.candidates. Stored in memory for now (TasteStore), like sessions.
+Two parts:
+- **Explicit feedback**, shared by every ranker: "Show less of this" scales a topic down, "No videos
+  like this" removes it.
+- **Learned weights**, one set per ranker, each learned from that ranker's own objective:
+  Baseline from watch time (what you watch), Detoks from likes, sends and comments (what you choose).
+  Each ranker's `learn()` updates its set; feed.record() calls it for every watch event. Added to the
+  viewer's long-run affinity in rankers/signals.session_preference.
+
+Stored in memory for now (TasteStore).
 """
 from __future__ import annotations
 
@@ -16,6 +22,16 @@ LESS_FACTOR = 0.4  # each "Show less of this" multiplies the topic's preference 
 class Taste:
     less: Counter[int] = field(default_factory=Counter)  # root_id -> times the viewer asked for less
     blocked: set[int] = field(default_factory=set)       # root_ids the viewer never wants to see
+    learned: dict[str, Counter[int]] = field(default_factory=dict)  # ranker name -> root_id -> weight
+
+    def learned_for(self, ranker: str) -> Counter[int]:
+        return self.learned.setdefault(ranker, Counter())
+
+    def clear(self) -> None:
+        """Forget everything: feedback and learned weights (in place, so open sessions see it too)."""
+        self.less.clear()
+        self.blocked.clear()
+        self.learned.clear()
 
     def factor(self, root_id: int) -> float:
         return LESS_FACTOR ** self.less[root_id]
@@ -51,4 +67,4 @@ class TasteStore:
         return self._tastes.setdefault(user_id, Taste())
 
     def reset(self, user_id: str) -> None:
-        self._tastes.pop(user_id, None)
+        self.get(user_id).clear()

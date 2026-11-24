@@ -14,11 +14,11 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 | `catalog.py` | `Video`, `Catalog` (loads `data/processed/`; can be built in memory for tests) |
 | `users.py` | `UserProfile` (long-run topic `affinity`, parent controls), scenario `PERSONAS`, dataset users |
 | `session.py` | `WatchEvent`, `Session` (events, served pids, derived signals), `SessionStore` |
-| `taste.py` | `Taste`: the viewer's feedback, persistent across their sessions; `TasteStore` |
+| `taste.py` | `Taste`: the viewer's explicit feedback (shared) + learned weights per ranker, persistent across sessions; `TasteStore` |
 | `rankers/base.py` | `Ranker` interface, `RankContext`, `Term`, `Ranked`, `FeedPolicy` (`EndlessFeed`, `FiniteDailyFeed`) |
 | `rankers/signals.py` | `session_preference` (affinity + session + taste), `mmr_rerank` |
 | `rankers/baseline.py`, `rankers/detoks.py` | The two rankers |
-| `feed.py` | `next_batch`: policy check → candidates → rank → record served |
+| `feed.py` | `next_batch` (policy → candidates → rank → record served) and `record` (event → session + `ranker.learn`) |
 | `metrics.py` | `session_summary`, `entropy` (recap + sim) |
 | `api.py` | FastAPI app factory `create_app(catalog, users, clip_dir)` |
 
@@ -28,7 +28,8 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 - `Ranked.reasons`: term → weighted contribution, and **they sum to `score`**. Diagnostics that aren't part of the sum use a `rerank.` prefix. The app's "Why this" and future ablations rely on this.
 - `Ranked.why`: one plain sentence for the viewer from `Ranker.explain`. Be honest about the objective — Baseline says it predicts watch time. The project's argument depends on the demo not misrepresenting either ranker.
 - Rankers are shared across requests and threads: **never store per-request state on `self`**. Put per-call values in `RankContext` (`ctx.pref`, `ctx.extras`).
-- Each ranker learns from its own objective: Baseline from watch time, Detoks from what the viewer chooses (likes, sends, feedback). Explicit feedback in `Taste` is honored by both, so differences come from objectives, not withheld controls.
+- Each ranker learns from its own objective via `learn(learned, event)`: Baseline from watch time, Detoks only from deliberate choices (likes, sends, comments) — never from passive watching (a test pins this). Learned weights persist per viewer per ranker in `Taste.learned` and add to affinity. Explicit feedback in `Taste` is honored by both, so differences come from objectives, not withheld controls.
+- Watch events enter through `feed.record(ranker, session, event)` so learning can't be skipped. (The simulation calls `Session.record` directly and starts a fresh `Taste` each day; its drift model is `SimUser.end_of_day`.)
 
 ## Adding things
 
@@ -36,6 +37,7 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 - **Filter**: `def f(user, v) -> bool` in `DetoksRanker.filters`.
 - **Session signal**: a property/method on `Session`, not ad-hoc in a ranker.
 - **Ranker variant / ablation**: subclass, unique `name`, register in `rankers/__init__.py`; API and sim pick it up.
+- **Learning rule**: override `learn()` on the ranker; keep rates as named class/module constants.
 - **Endpoint**: inside `create_app`; add a pydantic model; mirror types in `apps/web/lib/api.ts`.
 
 ## Gotchas

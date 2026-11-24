@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from . import config
 from .catalog import Catalog
-from .feed import next_batch
+from .feed import next_batch, record
 from .harm import HARM_LABELS
 from .metrics import session_summary
 from .rankers import FeedStatus, Ranked, make_rankers
@@ -161,7 +161,8 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
         if body.pid not in catalog:
             raise HTTPException(404, f"unknown video {body.pid}")
         v = catalog.get(body.pid)
-        s.record(WatchEvent(pid=v.pid, root_id=v.root_id, duration=v.duration, **body.model_dump(exclude={"pid"})))
+        record(rankers[s.ranker], s, WatchEvent(pid=v.pid, root_id=v.root_id, duration=v.duration,
+                                              **body.model_dump(exclude={"pid"})))
         return _status(rankers[s.ranker].policy.status(s))
 
     @app.post("/sessions/{session_id}/feedback")
@@ -173,6 +174,14 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
         v = catalog.get(body.pid)
         s.taste.apply(body.kind, v.root_id)
         return {"kind": body.kind, "category": v.category, "message": FEEDBACK_MESSAGES[body.kind].format(cat=v.category)}
+
+    @app.delete("/users/{user_id}/taste")
+    def reset_taste(user_id: str) -> dict:
+        """'Reset what Detoks learned': clears feedback and learned weights for this viewer."""
+        if user_id not in users:
+            raise HTTPException(404, f"unknown user {user_id}")
+        tastes.reset(user_id)
+        return {"ok": True}
 
     @app.get("/sessions/{session_id}/recap")
     def recap(session_id: str) -> dict:

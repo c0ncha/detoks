@@ -5,13 +5,16 @@ and there is no diversity, harm handling or stopping point.
 """
 from __future__ import annotations
 
+from collections import Counter
+
 from ..catalog import Catalog, Video
-from ..session import Session
+from ..session import Session, WatchEvent
 from ..users import UserProfile
 from .base import EndlessFeed, RankContext, Ranked, Ranker, Term
 from .signals import session_preference
 
 WATCH_REINFORCEMENT = 1.5  # how strongly this session's watch time pulls toward more of the same
+WATCH_LEARNING_RATE = 0.03  # persistent: affinity added per video, x watch ratio (capped at 1)
 
 
 def predicted_watch_seconds(ctx: RankContext, v: Video) -> float:
@@ -43,6 +46,10 @@ class BaselineRanker(Ranker):
         for r in ranked:
             r.why = self.explain(ctx, r)
         return ranked
+
+    def learn(self, learned: Counter[int], event: WatchEvent) -> None:
+        # What you watch is what you get: every second watched pulls future sessions toward the topic.
+        learned[event.root_id] += WATCH_LEARNING_RATE * min(event.watch_ratio, 1.0)
 
     def explain(self, ctx: RankContext, r: Ranked) -> str:
         # Honest about the objective: it is a watch-time prediction, reinforced by what you watched.
