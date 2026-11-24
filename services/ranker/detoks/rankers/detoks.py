@@ -91,6 +91,17 @@ class DetoksRanker(Ranker):
         ctx = RankContext(user, session, self.catalog, pref, {"quality_pct": self._quality_pct})
         scored = sorted((self.score_terms(self.terms, ctx, v) for v in candidates), key=lambda r: -r.score)
         served_counts = Counter(self.catalog.get(p).root_id for p in session.served if p in self.catalog)
-        return mmr_rerank(scored, self.catalog, lam=self.MMR_LAMBDA,
-                          recent_pids=session.served[-self.RECENT_WINDOW:],
-                          per_category_cap=self.TOPIC_CAP, category_counts=served_counts)
+        ranked = mmr_rerank(scored, self.catalog, lam=self.MMR_LAMBDA,
+                            recent_pids=session.served[-self.RECENT_WINDOW:],
+                            per_category_cap=self.TOPIC_CAP, category_counts=served_counts)
+        for r in ranked:
+            r.why = self.explain(ctx, r)
+        return ranked
+
+    INTEREST_THRESHOLD = 0.5  # preference (max = 1) at or above which a topic counts as "one of your interests"
+
+    def explain(self, ctx: RankContext, r: Ranked) -> str:
+        cat = r.video.category
+        if ctx.pref.get(r.video.root_id, 0.0) >= self.INTEREST_THRESHOLD:
+            return f"{cat} is one of your interests."
+        return f"Something different to widen your mix: {cat}."

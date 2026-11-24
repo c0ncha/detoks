@@ -61,6 +61,7 @@ class ItemOut(BaseModel):
     duration: float
     score: float
     reasons: dict[str, float]
+    why: str
     harm: dict[str, float]
     flagged: bool
 
@@ -108,7 +109,7 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
         v = r.video
         url = f"{config.CLIP_BASE_URL}/{v.pid}.mp4" if config.CLIP_BASE_URL else str(request.url_for("clip", pid=v.pid))
         return ItemOut(pid=v.pid, clip_url=url, title=v.title_en or v.title_cn, category=v.category,
-                       duration=v.duration, score=round(r.score, 4), reasons=r.reasons, harm=v.harm, flagged=v.flagged)
+                       duration=v.duration, score=round(r.score, 4), reasons=r.reasons, why=r.why, harm=v.harm, flagged=v.flagged)
 
     @app.get("/health")
     def health() -> dict:

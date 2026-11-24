@@ -46,6 +46,7 @@ class Ranked:
     video: Video
     score: float
     reasons: dict[str, float] = field(default_factory=dict)
+    why: str = ""  # one plain-language sentence for the viewer ("Why this"); set by Ranker.explain
 
 
 @dataclass
@@ -112,6 +113,10 @@ class Ranker(ABC):
     @abstractmethod
     def rank(self, user: UserProfile, session: Session, candidates: list[Video]) -> list[Ranked]:
         """Return candidates (or a subset, if some are filtered out) in display order."""
+
+    def explain(self, ctx: RankContext, r: Ranked) -> str:
+        """One sentence telling the viewer why this video was picked. Override per ranker."""
+        return ""
 
     @staticmethod
     def score_terms(terms: list[Term], ctx: RankContext, v: Video) -> Ranked:

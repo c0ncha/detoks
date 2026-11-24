@@ -39,5 +39,15 @@ class BaselineRanker(Ranker):
     def rank(self, user: UserProfile, session: Session, candidates: list[Video]) -> list[Ranked]:
         pref = session_preference(user, session, self.catalog.root_ids, watch_weight=WATCH_REINFORCEMENT)
         ctx = RankContext(user, session, self.catalog, pref)
-        ranked = [self.score_terms(self.terms, ctx, v) for v in candidates]
-        return sorted(ranked, key=lambda r: -r.score)
+        ranked = sorted((self.score_terms(self.terms, ctx, v) for v in candidates), key=lambda r: -r.score)
+        for r in ranked:
+            r.why = self.explain(ctx, r)
+        return ranked
+
+    def explain(self, ctx: RankContext, r: Ranked) -> str:
+        # Honest about the objective: it is a watch-time prediction, reinforced by what you watched.
+        why = f"Picked because you're likely to watch it for about {r.reasons['predicted_watch_seconds']:.0f} seconds."
+        mins = ctx.session.seconds_by_category()[r.video.root_id] / 60
+        if mins >= 0.5:
+            why += f" You've watched {mins:.0f} min of {r.video.category} this session, so you get more."
+        return why
