@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type FeedItem, type FeedStatus, type RankerName, type Recap, type WatchEventIn } from "@/lib/api";
+import { api, type FeedbackKind, type FeedItem, type FeedStatus, type RankerName, type Recap, type WatchEventIn } from "@/lib/api";
 import HorizonProgress from "./HorizonProgress";
 import VideoCard from "./VideoCard";
 
@@ -124,6 +124,17 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
   const atEnd = rows[active]?.kind === "end";
   const reached = atEnd ? feedTotal ?? 0 : rows.slice(0, active + 1).filter((r) => r.kind === "video").length;
 
+  const onFeedback = useCallback(async (index: number, item: FeedItem, kind: FeedbackKind) => {
+    const sid = session.current;
+    if (!sid) return "";
+    const res = await api.feedback(sid, item.pid, kind);
+    // Already-loaded cards of a blocked topic are dropped too; the server excludes it from now on.
+    if (kind === "none") {
+      setRows((prev) => prev.filter((r, i) => i <= index || r.kind !== "video" || r.item.category !== item.category));
+    }
+    return res.message;
+  }, []);
+
   return (
     <div className="flex h-full flex-col">
       {label && <div className="px-3 py-2 text-center text-sm font-medium text-mist">{label}</div>}
@@ -138,7 +149,8 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
           <div key={row.key} data-index={i} className="h-full w-full snap-start snap-always">
             {row.kind === "video" && (
               <VideoCard item={row.item} active={i === active} muted={muted}
-                onToggleMute={() => setMuted((m) => !m)} onLeave={(e) => onLeave(i, e)} />
+                onToggleMute={() => setMuted((m) => !m)} onLeave={(e) => onLeave(i, e)}
+                onFeedback={(k) => onFeedback(i, row.item, k)} />
             )}
             {row.kind === "break" && <BreakCard message={row.message} />}
             {row.kind === "end" && <EndCard status={row.status} active={i === active} loadRecap={loadRecap} />}

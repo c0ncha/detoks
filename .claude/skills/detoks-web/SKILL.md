@@ -14,6 +14,7 @@ Next.js **16** (App Router, Tailwind 4, React 19). It differs from older Next ve
 | `lib/api.ts` | Typed client. **Mirror** pydantic models in `services/ranker/detoks/api.py` when either changes. `rankerUrl()` uses the page's host so phones on the LAN work |
 | `components/Feed.tsx` | One ranker session: paging, rows (`video` / `break` / `end`), progress, event posting. New in-feed card types go in the `Row` union |
 | `components/VideoCard.tsx` | One clip: playback, watch-time measurement, rail (Like, Send to a friend, Why this), double-tap like, Why sheet |
+| `components/NotForMeSheet.tsx` | Feedback sheet (less / none + Undo); `Feed.onFeedback` posts it and drops loaded cards of a blocked topic |
 | `components/HorizonProgress.tsx` | "Today's N" progress (finite feeds only) |
 | `components/icons/` | Our own line icons — don't import another app's icons |
 | `app/*/page.tsx` | Server wrapper in `<Suspense>` around a client component that reads `useSearchParams` (required with `cacheComponents`) |
@@ -30,5 +31,5 @@ Next.js **16** (App Router, Tailwind 4, React 19). It differs from older Next ve
 
 - `make e2e` starts the real ranker on a generated fixture (`e2e/fixture/make_fixture.py`, ffmpeg) at :8100 and `next dev` at :3100 with its own build dir, so it runs beside your dev servers. Debug with `npx playwright test --ui`.
 - Test what the viewer sees: roles, accessible names, text, a playing `<video>`. Helpers in `e2e/helpers.ts` (`expectClipPlaying`, `swipeToNext`, `playingCard`). `swipeToNext` waits for the swipe to land — never assert right after a wheel event.
-- Give new controls an accessible name (`aria-label`) and state (`aria-pressed`) — that is both accessibility and the test hook. Labels that carry data use a `Name: value` form (the topic chip is `aria-label="Topic: Food"`) so tests can read the value.
+- Give new controls an accessible name (`aria-label`) and state (`aria-pressed`) — that is both accessibility and the test hook. Buttons with a visible detail line get `aria-label` = the label and `aria-describedby` = the detail, or their accessible names run together. Labels that carry data use a `Name: value` form (the topic chip is `aria-label="Topic: Food"`) so tests can read the value.
 - Tests can't judge looks. After a visual change, screenshot the real app (real clips at `localhost:3000` with `make ranker` + `make web`) and look at it.

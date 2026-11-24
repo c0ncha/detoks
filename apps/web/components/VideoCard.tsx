@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { FeedItem, WatchEventIn } from "@/lib/api";
-import { Heart, Info, Send, Sound } from "./icons";
+import type { FeedbackKind, FeedItem, WatchEventIn } from "@/lib/api";
+import { Heart, Info, NotForMe, Send, Sound } from "./icons";
+import NotForMeSheet from "./NotForMeSheet";
 
 const DOUBLE_TAP_MS = 250;
 
@@ -13,16 +14,19 @@ interface Props {
   onToggleMute: () => void;
   // Called each time the user leaves this card, with what happened since they arrived.
   onLeave: (e: WatchEventIn) => void;
+  // "Not for me" feedback on this video's topic; resolves to the confirmation message.
+  onFeedback: (kind: FeedbackKind) => Promise<string>;
 }
 
 /** One full-height clip. Plays while active and reports watch time and actions when the user swipes away. */
-export default function VideoCard({ item, active, muted, onToggleMute, onLeave }: Props) {
+export default function VideoCard({ item, active, muted, onToggleMute, onLeave, onFeedback }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
   const watched = useRef(0);       // seconds played since this card became active (loops count)
   const lastTime = useRef(0);
   const [liked, setLiked] = useState(false);
   const [shared, setShared] = useState(false);
   const [showWhy, setShowWhy] = useState(false);
+  const [showNotForMe, setShowNotForMe] = useState(false);
   const actions = useRef({ liked: false, shared: false });
   const reported = useRef({ liked: false, shared: false });
   const onLeaveRef = useRef(onLeave);
@@ -136,6 +140,9 @@ export default function VideoCard({ item, active, muted, onToggleMute, onLeave }
         <RailButton label="Why this" onClick={() => setShowWhy(true)}>
           <Info />
         </RailButton>
+        <RailButton label="Not for me" onClick={() => setShowNotForMe(true)}>
+          <NotForMe />
+        </RailButton>
       </div>
       <button aria-label={muted ? "Unmute" : "Mute"} onClick={onToggleMute}
         className="absolute right-3 top-14 rounded-full bg-ink/30 p-1.5 text-paper backdrop-blur-sm">
@@ -143,6 +150,7 @@ export default function VideoCard({ item, active, muted, onToggleMute, onLeave }
       </button>
 
       {showWhy && <WhySheet item={item} onClose={() => setShowWhy(false)} />}
+      {showNotForMe && <NotForMeSheet topic={item.category} onChoose={onFeedback} onClose={() => setShowNotForMe(false)} />}
     </div>
   );
 }

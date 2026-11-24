@@ -24,3 +24,8 @@ export const Sound = ({ className, filled: on }: P) => (
     {on ? <path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11" /> : <path d="m15.5 9.5 5 5m0-5-5 5" />}
   </svg>
 );
+export const NotForMe = ({ className }: P) => (
+  <svg {...base} className={className}>
+    <circle cx="12" cy="12" r="8.5" /><path d="M8 12h8" />
+  </svg>
+);
