@@ -1,0 +1,36 @@
+# Changelog
+
+Notable changes for teammates, newest first. Add a line under **Unreleased** with every change (see the `detoks-quality` skill). Group lines under Added, Changed, Fixed or Docs.
+
+## Unreleased
+
+### Added
+- Viewer feedback: `POST /sessions/{id}/feedback` with `less`, `none` and their undos. Stored per viewer (`detoks/taste.py`) across sessions and honored by both rankers.
+- Each recommended video has a plain-language `why` sentence (e.g. "Gaming is one of your interests."). Baseline states that it predicts watch time.
+- Area skills in `.claude/skills/` (`detoks-ranker`, `detoks-web`, `detoks-sim`, `detoks-data`, `detoks-quality`), so a session loads only the docs for its area.
+
+### Changed
+- CLAUDE.md is now a short router to the area skills. Data rules moved to `detoks-data` and the tests-first details to `detoks-quality`.
+
+### Docs
+- This changelog.
+- Pending: the area skills haven't been tested with skill-creator's evaluation loop yet. That loop needs a person to review the results.
+
+## 2026-11-24: proof of concept, e2e tests, design step 1
+
+### Added
+- Data pipeline: `data/build_catalog.py` → `data/processed/` (catalog, centered embeddings, user profiles), plus cleaned category labels.
+- `detoks` core package: catalog, sessions, the Baseline (watch time, endless) and Detoks (filters → score terms → MMR + topic cap; finite feed, time cap, break cards) rankers, metrics, and a FastAPI API.
+- Harm classifier interface with a keyword **placeholder**.
+- Simulation harness (`sim/`). Its first run does **not** yet show a diversity gain; causes are listed in `sim/README.md`.
+- Next.js app: persona picker, swipe feed, compare mode, break and recap cards.
+- Playwright e2e on a generated fixture dataset (`make e2e`), running in CI.
+- Design step 1: horizon progress ("Today's N"), a rail with Like / Send to a friend / Why this, double-tap to like, full-bleed video, and design tokens with Fraunces and Inter.
+
+### Fixed
+- The app now works when opened from another device on the LAN: Next allowed dev origins, the ranker URL comes from the page's host, and the ranker binds to 0.0.0.0 with private-network CORS.
+- The recap now includes every watched clip. It used to be fetched before the last watch events were sent.
+- MMR was a no-op because the raw embeddings were nearly identical; they are now centered.
+
+### Docs
+- PLAN.md POC decisions, `docs/CONTRIBUTING.md`, `docs/design.md`, `sim/README.md`.

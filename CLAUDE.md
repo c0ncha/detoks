@@ -1,19 +1,33 @@
 # CLAUDE.md
 
-Guidance for Claude Code (and humans) working in this repo.
+Guidance for Claude Code (and humans) working in this repo. This file stays short on purpose: area details live in skills that load only when a task needs them.
 
 ## Project
 
 Detoks is the CMU 17-200 final project: a proof-of-concept short-form video app comparing a watch-time **Baseline** recommender against a well-being-first **Detoks** recommender.
 
-- [PLAN.md](PLAN.md) is the source of truth for architecture, milestones and open decisions. Read it before proposing structural changes.
-- [docs/background.md](docs/background.md) holds the ethical argument (harms, alignment strategy, scenarios, argument maps). Every Detoks feature should trace back to a harm listed there.
+- [PLAN.md](PLAN.md): architecture, milestones and open decisions. Read it before proposing structural changes.
+- [docs/background.md](docs/background.md): the ethical argument. Every Detoks feature traces back to a harm listed there.
+- [docs/design.md](docs/design.md): the design direction ("a feed with a sunset") and what not to copy.
 - The demo exists to support claims. Never present simulation output as evidence of real well-being outcomes; label it as simulation.
+
+## Which skill to load
+
+| You're working on | Load skill | Covers |
+|---|---|---|
+| Ranking, scoring, feed policy, sessions, viewer feedback/taste, "why this", API endpoints, `services/ranker` tests | `detoks-ranker` | Package map, ranker contract and invariants, gotchas |
+| Anything a user sees: pages, components, styling, feed UI, e2e tests in `apps/web` | `detoks-web` | Next 16 quirks, Feed/VideoCard architecture, design tokens, Playwright conventions |
+| The simulation, metrics, results for the writeup | `detoks-sim` | Assumptions, known confounds, honesty rules |
+| Dataset download/processing, catalog, subset, harm classifier | `detoks-data` | Dataset rules, pipeline, classifier interface |
+| **Before any code change and before every commit** | `detoks-quality` | Tests-first loop, commands, changelog, docs upkeep |
+
+Human-facing setup and "where does my feature go": [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). Commands: `make help`.
 
 ## Repo rules
 
-- **The repo is public.** Never commit secrets, `.env` files, raw dataset files or video clips. The dataset has no published license, so clips stay in private storage.
-- Data lives in `data/raw/` and `data/processed/` (gitignored). Commit scripts and small manifests (e.g., subset ID lists), never the data itself.
+- **The repo is public.** Never commit secrets, `.env` files, raw dataset files, video clips, or reference screenshots from other apps.
+- **Tests first.** Write the failing test, see it fail for the right reason, then implement (details: `detoks-quality`). Run `make test` and `make e2e` before every PR.
+- **Every change gets a `CHANGELOG.md` line** under Unreleased, and design decisions update PLAN.md in the same commit.
 
 ## Branching
 
@@ -26,15 +40,6 @@ Detoks is the CMU 17-200 final project: a proof-of-concept short-form video app 
 - Before opening or updating a PR, bring the branch up to date with `git pull origin main` (merge, not rebase, so shared branches never need a force-push).
 - PRs merge with a **merge commit** (not squash), so the incremental commit history below is preserved on `main`.
 - Delete the branch after merging.
-
-## Tests first
-
-Write the failing test before the code (red → green), one behavior at a time.
-
-- **Ranker, API, metrics:** pytest in `services/ranker/tests/` against the synthetic catalog in `conftest.py`.
-- **Anything a user sees or does in the app:** a Playwright test in `apps/web/e2e/` (`make e2e`). It drives the real API and app on a generated fixture dataset, so it needs ffmpeg but no download. Test through what the user sees (text, roles, playing video), not component internals; shared steps live in `e2e/helpers.ts`.
-- Run the new test, watch it fail for the reason you expect, then implement. If a test passes on its first run, break the code briefly to prove it can fail.
-- A bug report gets a test that reproduces it before the fix (e.g., `e2e/lan-access.spec.ts`).
 
 ## Commits
 
@@ -51,20 +56,11 @@ Commit incrementally as work and design progress. Each commit should be one cohe
 ## Layout
 
 ```
-apps/web/          Next.js 16 frontend (read node_modules/next/dist/docs before unfamiliar APIs)
-services/ranker/   `detoks` Python package: catalog, sessions, rankers, metrics, FastAPI app, tests
-services/classify/ harm classification (batch CLI)
-sim/               offline simulation and metrics
-data/              download/processing scripts; raw/ and processed/ are gitignored
-infra/             deployment config (not yet)
-docs/              background, contributing guide, data notes
+apps/web/          Next.js 16 frontend + Playwright e2e        → detoks-web
+services/ranker/   `detoks` Python package + FastAPI + pytest   → detoks-ranker
+services/classify/ harm classification (batch CLI)              → detoks-data
+sim/               offline simulation and metrics               → detoks-sim
+data/              download/processing scripts (data gitignored) → detoks-data
+docs/              background, design, contributing, data notes
+.claude/skills/    the area skills above
 ```
-
-[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) maps each kind of feature to the file it belongs in. Commands: `make help`. Run `make test` and `make e2e` before every PR.
-
-## Data
-
-- `make data` = download the sample, run `data/build_catalog.py` (→ `data/processed/`), then run the classifier. Rebuild after changing the build script.
-- `data/download_sample.sh` downloads the 100-clip sample plus metadata into `data/raw/` (~2 GB). Re-runnable.
-- The full clip set is 3.3 TB. Never bulk-download `raw_file/`. Select a subset from the interaction CSV first.
-- Upstream misspells `interaciton` in some filenames; match the actual names on disk.

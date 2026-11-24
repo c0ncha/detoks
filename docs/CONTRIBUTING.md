@@ -1,6 +1,6 @@
 # Contributing: where your feature goes
 
-Branch and commit rules are in [CLAUDE.md](../CLAUDE.md). This page covers how the code fits together and where each kind of change belongs.
+Branch and commit rules are in [CLAUDE.md](../CLAUDE.md). This page covers how the code fits together and where each kind of change belongs. Using Claude Code? It loads the matching area skill from `.claude/skills/` (see the table in CLAUDE.md). Every change also adds a line to [CHANGELOG.md](../CHANGELOG.md).
 
 ## Get running (about 10 minutes, plus the ~2 GB download)
 
