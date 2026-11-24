@@ -15,6 +15,7 @@ Next.js **16** (App Router, Tailwind 4, React 19). It differs from older Next ve
 | `components/Feed.tsx` | One ranker session: paging, rows (`video` / `break` / `end`), progress, event posting. New in-feed card types go in the `Row` union |
 | `components/VideoCard.tsx` | One clip: playback, watch-time measurement, rail (Like, Send to a friend, Why this), double-tap like, Why sheet |
 | `components/NotForMeSheet.tsx` | Feedback sheet (less / none + Undo); `Feed.onFeedback` posts it and drops loaded cards of a blocked topic |
+| `components/YourFeed.tsx` | Live strip + panel from `GET /state`. `Feed.refreshState()` re-reads it after events, feedback and reset — call it after anything new that can change ranker beliefs. Topic colors go by rank (top 5), never by id, so the strip has no duplicates |
 | `components/HorizonProgress.tsx` | "Today's N" progress (finite feeds only) |
 | `components/icons/` | Our own line icons — don't import another app's icons |
 | `app/*/page.tsx` | Server wrapper in `<Suspense>` around a client component that reads `useSearchParams` (required with `cacheComponents`) |
@@ -25,6 +26,7 @@ Next.js **16** (App Router, Tailwind 4, React 19). It differs from older Next ve
 - **Order of effects matters**: the end card fetches the recap only when it is on screen and after `pendingEvents` settle; React runs all effect cleanups (which post leave events) before new effects. Don't fetch summary data earlier.
 - **Lint `react-hooks/set-state-in-effect`**: don't call state-setting functions synchronously in effects. Trigger loads from callbacks (session `.then`, IntersectionObserver) and reset state by remounting with `key`.
 - **Design tokens** are Tailwind theme colors in `app/globals.css` (`bg-ink`, `text-paper`, `text-sage`, `text-ember`, …). No raw `white/…`, `sky-…`, `emerald-…`. Direction, palette and "don't copy" list: `docs/design.md`. Serif (`font-serif`, Fraunces) for reflective moments and big numbers; Inter for chrome.
+- **Editorial, not dashboard** (see docs/design.md → References): lead data views with a finding sentence, mono small-caps labels, hairline-ruled lists instead of card stacks, serif numbers.
 - **No public counts, no streaks, no variable-reward flourishes.** Ending is the easy primary action on break/cap screens; continuing is a quiet link.
 
 ## Tests (Playwright, `apps/web/e2e/`)

@@ -143,11 +143,10 @@ export default function VideoCard({ item, active, muted, onToggleMute, onLeave, 
         <RailButton label="Not for me" onClick={() => setShowNotForMe(true)}>
           <NotForMe />
         </RailButton>
+        <RailButton label={muted ? "Unmute" : "Mute"} onClick={onToggleMute}>
+          <Sound filled={!muted} />
+        </RailButton>
       </div>
-      <button aria-label={muted ? "Unmute" : "Mute"} onClick={onToggleMute}
-        className="absolute right-3 top-14 rounded-full bg-ink/30 p-1.5 text-paper backdrop-blur-sm">
-        <Sound filled={!muted} />
-      </button>
 
       {showWhy && <WhySheet item={item} onClose={() => setShowWhy(false)} />}
       {showNotForMe && <NotForMeSheet topic={item.category} onChoose={onFeedback} onClose={() => setShowNotForMe(false)} />}

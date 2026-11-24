@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type FeedbackKind, type FeedItem, type FeedStatus, type RankerName, type Recap, type WatchEventIn } from "@/lib/api";
+import { api, type FeedbackKind, type FeedItem, type FeedStatus, type RankerName, type RankerState, type Recap, type WatchEventIn } from "@/lib/api";
 import HorizonProgress from "./HorizonProgress";
 import VideoCard from "./VideoCard";
+import { YourFeedPanel, YourFeedStrip } from "./YourFeed";
 
 type Row =
   | { kind: "video"; key: string; item: FeedItem }
@@ -33,6 +34,8 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
   const [muted, setMuted] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedTotal, setFeedTotal] = useState<number | null>(null); // finite feeds only
+  const [rankerState, setRankerState] = useState<RankerState | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
   const session = useRef<string | null>(null);
   const rowCount = useRef(0);
   const loading = useRef(false);
@@ -56,6 +59,12 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
     if (!sid) return null;
     await pendingEvents.current;
     return api.recap(sid).catch(() => null);
+  }, []);
+
+  // Re-read what the ranker believes. Called after anything that can change it (events, feedback, reset).
+  const refreshState = useCallback(async () => {
+    const sid = session.current;
+    if (sid) setRankerState(await api.state(sid).catch(() => null));
   }, []);
 
   const loadMore = useCallback(async () => {
@@ -87,11 +96,11 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
       .then((r) => {
         if (cancelled) return;
         session.current = r.session_id;
-        return loadMore();
+        return loadMore().then(refreshState);
       })
       .catch((e) => setError(String(e)));
     return () => { cancelled = true; };
-  }, [userId, ranker, dailyCapMinutes, feedSize, loadMore]);
+  }, [userId, ranker, dailyCapMinutes, feedSize, loadMore, refreshState]);
 
   // Track which card is on screen, and prefetch when the user is two cards from the end.
   useEffect(() => {
@@ -116,9 +125,10 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
     const sent = api.event(sid, e).catch(() => null);
     pendingEvents.current = pendingEvents.current.then(() => sent);
     const status = await sent;
+    refreshState();
     // A user-set time cap can end the feed mid-batch: drop the unwatched cards that were already loaded.
     if (status?.state === "ended" && !ended.current) endFeed(sid, status, index);
-  }, [endFeed]);
+  }, [endFeed, refreshState]);
 
   // Videos reached so far, counting the one on screen; the whole day once the end card is reached.
   const atEnd = rows[active]?.kind === "end";
@@ -132,18 +142,30 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
     if (kind === "none") {
       setRows((prev) => prev.filter((r, i) => i <= index || r.kind !== "video" || r.item.category !== item.category));
     }
+    refreshState();
     return res.message;
-  }, []);
+  }, [refreshState]);
+
+  const resetTaste = useCallback(async () => {
+    await api.resetTaste(userId);
+    refreshState();
+  }, [userId, refreshState]);
 
   return (
     <div className="flex h-full flex-col">
       {label && <div className="px-3 py-2 text-center text-sm font-medium text-mist">{label}</div>}
       {error && <div className="m-3 rounded-xl bg-ember/15 p-3 text-sm text-ember">{error}</div>}
       <div className="relative min-h-0 flex-1">
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-3 bg-gradient-to-b from-ink/50 to-transparent px-3 pb-6 pt-3 [&>*]:pointer-events-auto">
-        {header}
-        {feedTotal !== null ? <HorizonProgress current={Math.max(reached, 1)} total={feedTotal} /> : <div className="flex-1" />}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-ink/75 via-ink/30 to-transparent px-3 pb-10 pt-3 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+        <div className="flex items-center gap-3">
+          {header}
+          {feedTotal !== null ? <HorizonProgress current={Math.max(reached, 1)} total={feedTotal} /> : <div className="flex-1" />}
+        </div>
+        {rankerState && <div className="mt-2.5"><YourFeedStrip state={rankerState} onOpen={() => setPanelOpen(true)} /></div>}
       </div>
+      {panelOpen && rankerState && (
+        <YourFeedPanel state={rankerState} onReset={resetTaste} onClose={() => setPanelOpen(false)} />
+      )}
       <div ref={container} className="no-scrollbar h-full snap-y snap-mandatory overflow-y-scroll bg-ink">
         {rows.map((row, i) => (
           <div key={row.key} data-index={i} className="h-full w-full snap-start snap-always">

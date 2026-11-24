@@ -5,6 +5,7 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 ## Unreleased
 
 ### Added
+- Live "Your feed" strip over the feed: a finding sentence ("Mostly Gaming, then Celebrity"), the last change ("Liked Food → more Food"), and a stacked strip of topic shares that animates as they move. Tap it to open the full panel (shares, "showing less", hidden topics, and a reset). Works on both rankers, so compare mode shows how each one reacts. Mute moved into the rail.
 - "Not for me" rail button: "Show less of this" / "No videos like this", confirmed in place with Undo. Blocking a topic also drops already-loaded cards of it.
 - Each clip shows a topic chip, and Why this leads with the plain-language reason; the score breakdown sits below it.
 - `GET /sessions/{id}/state`: the ranker's live topic shares, feedback, and a note on the last change (e.g. "Liked Food → more Food"), measured from the actual change. `lib/api.ts` has matching types and calls (`state`, `feedback`, `resetTaste`).
