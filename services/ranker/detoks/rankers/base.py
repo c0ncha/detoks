@@ -119,6 +119,11 @@ class Ranker(ABC):
     def rank(self, user: UserProfile, session: Session, candidates: list[Video]) -> list[Ranked]:
         """Return candidates (or a subset, if some are filtered out) in display order."""
 
+    def preferences(self, user: UserProfile, session: Session) -> dict[int, float]:
+        """Topic -> preference (max = 1) this ranker would use right now. Shown live in the app."""
+        from .signals import session_preference
+        return session_preference(user, session, self.catalog.root_ids)
+
     def learn(self, learned: Counter[int], event: WatchEvent) -> None:
         """Update this ranker's persistent per-viewer topic weights (Taste.learned) from one watch event.
         Learn from the ranker's own objective. Default: learn nothing."""

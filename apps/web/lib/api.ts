@@ -27,6 +27,7 @@ export interface FeedItem {
   duration: number;
   score: number;
   reasons: Record<string, number>;
+  why: string; // one plain-language sentence for "Why this"
   harm: Record<string, number>;
   flagged: boolean;
 }
@@ -57,6 +58,16 @@ export interface Recap {
   minutes_by_category: Record<string, number>;
 }
 
+export type FeedbackKind = "less" | "undo_less" | "none" | "undo_none";
+
+export interface RankerState {
+  ranker: string;
+  topics: { root_id: number; category: string; share: number }[]; // strongest first; shares sum to 1
+  less: string[];
+  blocked: string[];
+  last_change: string; // e.g. "Liked Food → more Food"
+}
+
 export interface WatchEventIn {
   pid: number;
   watch_seconds: number;
@@ -84,4 +95,10 @@ export const api = {
   event: (sessionId: string, e: WatchEventIn) =>
     call<FeedStatus>(`/sessions/${sessionId}/events`, { method: "POST", body: JSON.stringify(e) }),
   recap: (sessionId: string) => call<Recap>(`/sessions/${sessionId}/recap`),
+  state: (sessionId: string) => call<RankerState>(`/sessions/${sessionId}/state`),
+  feedback: (sessionId: string, pid: number, kind: FeedbackKind) =>
+    call<{ kind: FeedbackKind; category: string; message: string }>(`/sessions/${sessionId}/feedback`, {
+      method: "POST", body: JSON.stringify({ pid, kind }),
+    }),
+  resetTaste: (userId: string) => call<{ ok: boolean }>(`/users/${userId}/taste`, { method: "DELETE" }),
 };

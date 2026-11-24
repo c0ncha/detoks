@@ -49,6 +49,13 @@ class Taste:
             raise ValueError(f"unknown feedback {kind!r}")
 
 
+FEEDBACK_NOTES = {  # short form for the live strip's "last change"
+    "less": "Less {cat}",
+    "undo_less": "Back to normal: {cat}",
+    "none": "No more {cat}",
+    "undo_none": "{cat} allowed again",
+}
+
 FEEDBACK_MESSAGES = {
     "less": "You'll see less {cat}. Undo anytime.",
     "undo_less": "Back to normal for {cat}.",

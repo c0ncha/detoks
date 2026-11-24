@@ -26,6 +26,8 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 
 - `rank(user, session, candidates) -> list[Ranked]` orders; `candidates()` decides eligibility (`playable()` drops blocked topics); `policy.status(session)` decides ok / break / ended. Keep these three separate — a feature belongs to exactly one.
 - `Ranked.reasons`: term → weighted contribution, and **they sum to `score`**. Diagnostics that aren't part of the sum use a `rerank.` prefix. The app's "Why this" and future ablations rely on this.
+- `preferences(user, session)` is the single source of a ranker's topic beliefs: `rank()` uses it and `GET /sessions/{id}/state` shows it live. Don't compute preferences a second way for display.
+- `Session.last_change` is a note derived from the *measured* change in `preferences` (in `feed.record`) or from feedback — never a canned message, so the live strip can't claim an effect that didn't happen.
 - `Ranked.why`: one plain sentence for the viewer from `Ranker.explain`. Be honest about the objective — Baseline says it predicts watch time. The project's argument depends on the demo not misrepresenting either ranker.
 - Rankers are shared across requests and threads: **never store per-request state on `self`**. Put per-call values in `RankContext` (`ctx.pref`, `ctx.extras`).
 - Each ranker learns from its own objective via `learn(learned, event)`: Baseline from watch time, Detoks only from deliberate choices (likes, sends, comments) — never from passive watching (a test pins this). Learned weights persist per viewer per ranker in `Taste.learned` and add to affinity. Explicit feedback in `Taste` is honored by both, so differences come from objectives, not withheld controls.

@@ -87,9 +87,12 @@ class DetoksRanker(Ranker):
     def candidates(self, user: UserProfile, session: Session) -> list[Video]:
         return [v for v in super().candidates(user, session) if all(f(user, v) for f in self.filters)]
 
-    def rank(self, user: UserProfile, session: Session, candidates: list[Video]) -> list[Ranked]:
-        pref = session_preference(user, session, self.catalog.root_ids,
+    def preferences(self, user: UserProfile, session: Session) -> dict[int, float]:
+        return session_preference(user, session, self.catalog.root_ids,
                                   watch_weight=self.WATCH_WEIGHT, active_weight=self.ACTIVE_WEIGHT)
+
+    def rank(self, user: UserProfile, session: Session, candidates: list[Video]) -> list[Ranked]:
+        pref = self.preferences(user, session)
         ctx = RankContext(user, session, self.catalog, pref, {"quality_pct": self._quality_pct})
         scored = sorted((self.score_terms(self.terms, ctx, v) for v in candidates), key=lambda r: -r.score)
         served_counts = Counter(self.catalog.get(p).root_id for p in session.served if p in self.catalog)

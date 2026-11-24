@@ -58,6 +58,7 @@ class Session:
     events: list[WatchEvent] = field(default_factory=list)
     served: list[int] = field(default_factory=list)  # pids in the order they were sent to the client
     breaks_shown: int = 0
+    last_change: str = ""  # plain note of the latest change to what the ranker believes, for the live strip
     last_break_at_minutes: float = 0.0
 
     # ---- derived views -------------------------------------------------------------------

@@ -24,7 +24,7 @@ from .harm import HARM_LABELS
 from .metrics import session_summary
 from .rankers import FeedStatus, Ranked, make_rankers
 from .session import Session, SessionSettings, SessionStore, WatchEvent
-from .taste import FEEDBACK_MESSAGES, TasteStore
+from .taste import FEEDBACK_MESSAGES, FEEDBACK_NOTES, TasteStore
 from .users import PERSONAS, UserProfile, load_dataset_users
 
 
@@ -162,7 +162,7 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
             raise HTTPException(404, f"unknown video {body.pid}")
         v = catalog.get(body.pid)
         record(rankers[s.ranker], s, WatchEvent(pid=v.pid, root_id=v.root_id, duration=v.duration,
-                                              **body.model_dump(exclude={"pid"})))
+                                              **body.model_dump(exclude={"pid"})), v.category)
         return _status(rankers[s.ranker].policy.status(s))
 
     @app.post("/sessions/{session_id}/feedback")
@@ -173,7 +173,25 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
             raise HTTPException(404, f"unknown video {body.pid}")
         v = catalog.get(body.pid)
         s.taste.apply(body.kind, v.root_id)
+        s.last_change = FEEDBACK_NOTES[body.kind].format(cat=v.category)
         return {"kind": body.kind, "category": v.category, "message": FEEDBACK_MESSAGES[body.kind].format(cat=v.category)}
+
+    @app.get("/sessions/{session_id}/state")
+    def state(session_id: str) -> dict:
+        """What the ranker believes right now: topic shares (strongest first), feedback, and the last change."""
+        s = get_session(session_id)
+        prefs = {c: p for c, p in rankers[s.ranker].preferences(s.user, s).items() if c not in s.taste.blocked}
+        total = sum(prefs.values()) or 1.0
+        name = catalog.category_names
+        topics = sorted(({"root_id": c, "category": name.get(c, f"Category {c}"), "share": round(p / total, 4)}
+                         for c, p in prefs.items()), key=lambda t: -t["share"])
+        return {
+            "ranker": s.ranker,
+            "topics": topics,
+            "less": sorted(name.get(c, str(c)) for c, n in s.taste.less.items() if n > 0),
+            "blocked": sorted(name.get(c, str(c)) for c in s.taste.blocked),
+            "last_change": s.last_change,
+        }
 
     @app.delete("/users/{user_id}/taste")
     def reset_taste(user_id: str) -> dict:

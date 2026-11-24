@@ -54,6 +54,9 @@ Stored per viewer in `Taste` (`detoks/taste.py`), shared by every ranker and kep
 ### What the algorithm learns about a viewer
 Each ranker's `learn(learned, event)` updates its own persistent topic weights in `Taste.learned` (Baseline: watch time; Detoks: likes, sends, comments only). `DELETE /users/{id}/taste` resets feedback and learning.
 
+### Show what the ranker is doing
+`GET /sessions/{id}/state` returns the ranker's current topic shares (from `Ranker.preferences`), feedback, and `last_change` (set in `feed.record` from the measured change, or by feedback).
+
 ### Explain a pick to the viewer
 Each ranker's `explain(ctx, ranked)` returns one plain sentence, sent to the app as `why`. Keep it honest about the objective (Baseline says it predicts watch time).
 

@@ -5,6 +5,7 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 ## Unreleased
 
 ### Added
+- `GET /sessions/{id}/state`: the ranker's live topic shares, feedback, and a note on the last change (e.g. "Liked Food → more Food"), measured from the actual change. `lib/api.ts` has matching types and calls (`state`, `feedback`, `resetTaste`).
 - The algorithm learns each viewer's taste across sessions, in `Taste.learned` via each ranker's `learn()`. Baseline learns from watch time; Detoks learns only from likes, sends and comments, never from passive watching. `DELETE /users/{id}/taste` resets it.
 - Viewer feedback: `POST /sessions/{id}/feedback` with `less`, `none` and their undos. Stored per viewer (`detoks/taste.py`) across sessions and honored by both rankers.
 - Each recommended video has a plain-language `why` sentence (e.g. "Gaming is one of your interests."). Baseline states that it predicts watch time.

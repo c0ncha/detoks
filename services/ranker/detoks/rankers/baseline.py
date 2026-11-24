@@ -39,8 +39,11 @@ class BaselineRanker(Ranker):
         pool = sorted(self.playable(session), key=lambda v: last.get(v.pid, -1))
         return pool[: max(1, len(pool) // 2)]
 
+    def preferences(self, user: UserProfile, session: Session) -> dict[int, float]:
+        return session_preference(user, session, self.catalog.root_ids, watch_weight=WATCH_REINFORCEMENT)
+
     def rank(self, user: UserProfile, session: Session, candidates: list[Video]) -> list[Ranked]:
-        pref = session_preference(user, session, self.catalog.root_ids, watch_weight=WATCH_REINFORCEMENT)
+        pref = self.preferences(user, session)
         ctx = RankContext(user, session, self.catalog, pref)
         ranked = sorted((self.score_terms(self.terms, ctx, v) for v in candidates), key=lambda r: -r.score)
         for r in ranked:

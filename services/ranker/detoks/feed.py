@@ -31,6 +31,17 @@ def next_batch(ranker: Ranker, session: Session, n: int = 5) -> Batch:
     return Batch(ranked, status)
 
 
-def record(ranker: Ranker, session: Session, event: WatchEvent) -> None:
+def record(ranker: Ranker, session: Session, event: WatchEvent, category: str) -> None:
+    """Add a watch event, let the ranker learn from it, and note how its belief about the topic moved."""
+    before = ranker.preferences(session.user, session).get(event.root_id, 0.0)
     session.record(event)
     ranker.learn(session.taste.learned_for(ranker.name), event)
+    after = ranker.preferences(session.user, session).get(event.root_id, 0.0)
+    session.last_change = change_note(event, category, after - before)
+
+
+def change_note(event: WatchEvent, category: str, delta: float) -> str:
+    verb = ("Sent" if event.shared else "Liked" if event.liked else "Commented on" if event.commented
+            else "Skipped" if event.skipped else "Watched")
+    effect = f"more {category}" if delta > 1e-4 else f"less {category}" if delta < -1e-4 else "no change"
+    return f"{verb} {category} → {effect}"
