@@ -24,18 +24,27 @@ export default function Picker() {
   return (
     <div className="space-y-6">
       {error && <div className="rounded-xl bg-ember/15 p-3 text-sm text-ember">{error}</div>}
-      <section className="space-y-2">
-        <h2 className="text-xs font-medium uppercase tracking-wider text-mist">Who is watching</h2>
-        {personas.map((p) => (
-          <label key={p.user_id} className={`block cursor-pointer rounded-2xl border p-4 transition-colors ${user === p.user_id ? "border-sage bg-sage/10" : "border-paper/10 hover:border-paper/25"}`}>
-            <input type="radio" name="user" className="sr-only" checked={user === p.user_id} onChange={() => setUser(p.user_id)} />
-            <div className="font-medium">{p.display_name}{p.parent_controls && <span className="ml-2 rounded-full bg-ochre/15 px-2 py-0.5 text-xs text-ochre">parent controls</span>}</div>
-            <div className="mt-0.5 text-sm text-mist">{p.description}</div>
-          </label>
-        ))}
+      <section className="space-y-3">
+        <h2 className="font-mono text-[10px] uppercase tracking-[0.12em] text-mist">Who is watching</h2>
+        <div className="divide-y divide-paper/10 border-y border-paper/10">
+          {personas.map((p) => {
+            const on = user === p.user_id;
+            return (
+              <label key={p.user_id} className="group flex cursor-pointer items-baseline gap-4 py-3.5">
+                <input type="radio" name="user" className="sr-only" checked={on} onChange={() => setUser(p.user_id)} />
+                <span aria-hidden className={`mt-2 size-2.5 shrink-0 self-start rounded-full transition-colors ${on ? "bg-sun shadow-[0_0_10px] shadow-sun/60" : "bg-paper/15 group-hover:bg-paper/30"}`} />
+                <span className="flex-1">
+                  <span className={`block font-serif text-xl ${on ? "text-paper" : "text-paper/80"}`}>{p.display_name}</span>
+                  <span className="mt-0.5 block text-sm text-mist">{p.description}</span>
+                </span>
+                {p.parent_controls && <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.12em] text-ochre">Parent controls</span>}
+              </label>
+            );
+          })}
+        </div>
       </section>
       <section className="space-y-2">
-        <h2 className="text-xs font-medium uppercase tracking-wider text-mist">Daily limit (Detoks only)</h2>
+        <h2 className="font-mono text-[10px] uppercase tracking-[0.12em] text-mist">Daily limit (Detoks only)</h2>
         <input type="number" min={1} placeholder="minutes, optional" value={cap} onChange={(e) => setCap(e.target.value)}
           className="w-full rounded-2xl border border-paper/10 bg-transparent p-3 tabular-nums placeholder:text-stone focus:border-sage focus:outline-none" />
       </section>

@@ -15,6 +15,9 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 - Area skills in `.claude/skills/` (`detoks-ranker`, `detoks-web`, `detoks-sim`, `detoks-data`, `detoks-quality`), so a session loads only the docs for its area.
 
 ### Changed
+- Editorial redesign pass, following the human-made references in `docs/design.md`:
+  - Why this leads with the reason and shows diverging bars, labelled at the ends, with zero-effect factors collapsed.
+  - The home viewer picker is a ruled list with serif names.
 - CLAUDE.md is now a short router to the area skills. Data rules moved to `detoks-data` and the tests-first details to `detoks-quality`.
 
 ### Docs

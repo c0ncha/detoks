@@ -174,30 +174,54 @@ const TERM_LABELS: Record<string, string> = {
 };
 
 /** Placeholder for design step 4 (plain-language reasons + controls). Shows the ranker's score terms. */
+const NO_EFFECT = 0.005; // contributions smaller than this are reported as "no effect"
+
+/**
+ * Why this video: the ranker's plain-language reason first, then how the score adds up as diverging
+ * bars from a centre axis (boosts right in sage, penalties left in ember), labelled at the bar ends.
+ */
 function WhySheet({ item, onClose }: { item: FeedItem; onClose: () => void }) {
   const terms = Object.entries(item.reasons).filter(([k]) => !k.startsWith("rerank."));
-  const max = Math.max(...terms.map(([, v]) => Math.abs(v)), 1e-6);
+  const moved = terms.filter(([, v]) => Math.abs(v) >= NO_EFFECT);
+  const idle = terms.length - moved.length;
+  const max = Math.max(...moved.map(([, v]) => Math.abs(v)), 1e-6);
   return (
     <div className="absolute inset-0 z-20 flex items-end bg-ink/40" onClick={onClose}>
       <div role="dialog" aria-label="Why this video" onClick={(e) => e.stopPropagation()}
         className="w-full rounded-t-3xl bg-night px-5 pb-8 pt-3 text-paper">
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-mist/40" />
-        <h2 className="font-serif text-2xl">Why this video</h2>
-        <p className="mt-2 font-serif text-lg leading-snug text-paper">{item.why}</p>
-        <h3 className="mb-3 mt-6 text-[11px] font-medium uppercase tracking-wider text-mist">How the score adds up</h3>
-        <ul className="space-y-3">
-          {terms.map(([k, v]) => (
-            <li key={k}>
-              <div className="flex justify-between text-sm">
-                <span>{TERM_LABELS[k] ?? k}<span className="block font-mono text-[11px] text-mist/60">{k}</span></span>
-                <span className="tabular-nums text-mist">{v >= 0 ? "+" : ""}{v.toFixed(2)}</span>
-              </div>
-              <div className="mt-1 h-1.5 rounded-full bg-ink">
-                <div className={`h-full rounded-full ${v >= 0 ? "bg-sage" : "bg-ember"}`} style={{ width: `${(Math.abs(v) / max) * 100}%` }} />
-              </div>
-            </li>
-          ))}
+        <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-mist">Why this video</div>
+        <p className="mt-1 font-serif text-2xl leading-snug">{item.why}</p>
+
+        <div className="mt-6 flex justify-between border-b border-paper/15 pb-1 font-mono text-[10px] uppercase tracking-[0.12em] text-mist">
+          <span>← lowers it</span><span>How the score adds up</span><span>raises it →</span>
+        </div>
+        <ul className="divide-y divide-paper/10">
+          {moved.map(([k, v]) => {
+            const w = `${(Math.abs(v) / max) * 42}%`; // < 50% leaves room for the end label
+            return (
+              <li key={k} className="py-2.5">
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span>{TERM_LABELS[k] ?? k}</span>
+                  <span className="font-mono text-[11px] text-mist/70">{k}</span>
+                </div>
+                <div className="relative mt-1.5 h-2">
+                  <span aria-hidden className="absolute inset-y-[-3px] left-1/2 w-px bg-paper/30" />
+                  <span aria-hidden className={`absolute inset-y-0 ${v >= 0 ? "left-1/2 bg-sage" : "right-1/2 bg-ember"}`} style={{ width: w }} />
+                  <span className={`absolute -top-0.5 font-mono text-[11px] tabular-nums ${v >= 0 ? "text-sage" : "text-ember"}`}
+                    style={v >= 0 ? { left: `calc(50% + ${w} + 6px)` } : { right: `calc(50% + ${w} + 6px)` }}>
+                    {v >= 0 ? "+" : "−"}{Math.abs(v).toFixed(2)}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
         </ul>
+        {idle > 0 && (
+          <p className="border-t border-paper/10 pt-2.5 text-sm text-mist">
+            {idle} other factor{idle === 1 ? "" : "s"} had no effect
+          </p>
+        )}
         <button onClick={onClose} className="mt-6 w-full rounded-full bg-paper/10 py-3 text-sm font-medium">Close</button>
       </div>
     </div>

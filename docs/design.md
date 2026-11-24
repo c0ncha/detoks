@@ -57,6 +57,24 @@ Today's feed is a day, and a day ends.
 | 8 | Sensitive content | Blurred first frame with the reason; Skip (primary) / Watch anyway; kids: Skip only | Harmful content |
 | 9 | Parent controls | Situation cards ("School nights · 30 min · none after 9pm") | Harmful content, loops |
 
+## Editorial, not dashboard
+
+We want the app to look made by a person with a point of view, not like generic generated UI (identical rounded cards, purple gradients, emoji icons, progress-bar breakdowns). Moves we use:
+
+- **Lead every data view with a finding sentence**, then the detail ("Mostly Gaming, then Celebrity"; "Sports & fitness is one of your interests.").
+- **Mono small-caps labels, serif statements, hairline rules.** Ruled lists, not card stacks.
+- **Diverging bars from a centre axis** for score contributions: boosts right in sage, penalties left in ember, values labelled at the bar ends. Zero-effect rows collapse into one line.
+- **One stacked strip** for the topic mix that animates when it changes; colors by rank, always with the topic's name.
+- **Controls show their effect immediately** (the strip moves, a confirmation says what changed, Undo is right there).
+- Next: a glyph shape per topic as well as a color, a 20-dot row for today's feed, light grain on mindful surfaces only, and a breathing break card with one serif word.
+
+References (study these, don't copy them; Figma Community files are CC BY 4.0, so credit them if you reuse parts):
+- Broadsheet editorial chart kit (Figma): https://www.figma.com/community/file/1694716096403330912. Finding headlines, direct labels, hairlines, serif numerals.
+- Feltron Annual Report 2014: https://feltron.com/FAR14.html. Big serif numbers with tiny caps labels, for the recap.
+- How We Feel (App Store): https://apps.apple.com/us/app/how-we-feel/id1562706384. Sentence-first data, a shape plus a color per category.
+- Instagram "Your algorithm" coverage: https://techcrunch.com/2025/12/10/instagrams-new-your-algorithm-tool-gives-you-more-control-over-the-reels-you-see. A "lately you've been into…" summary with editable topics.
+- Spotify Wrapped animation write-up: https://engineering.atspotify.com/2024/1/exploring-the-animation-landscape-of-2023-wrapped. A stacked topic mix, with colored words acting as the legend.
+
 ## Don't copy
 
 Genre conventions are fine: vertical swipe, right rail, bottom sheets, breathing circles, intention prompts, "you've reached the end". **Not** fine:
