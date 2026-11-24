@@ -48,6 +48,12 @@ The API and the simulation share `feed.next_batch`. Any change you make to a ran
 ### Change how Detoks scores videos
 `detoks/rankers/detoks.py`. Write `def my_term(ctx: RankContext, v: Video) -> float` (return roughly −1 to 1) and append `Term("my_term", weight, my_term)` to `self.terms`. If it needs something computed once per call, put that in `ctx.extras` inside `rank()`. Add a test in `tests/test_rankers.py`.
 
+### Viewer feedback ("Show less of this", "No videos like this")
+Stored per viewer in `Taste` (`detoks/taste.py`), shared by every ranker and kept across sessions. `POST /sessions/{id}/feedback {pid, kind}` with kind `less | undo_less | none | undo_none`. "Less" scales the topic's normalized preference by `LESS_FACTOR`; "none" removes the topic in `Ranker.playable`. New feedback kinds go in `Taste.apply` and `FEEDBACK_MESSAGES`.
+
+### Explain a pick to the viewer
+Each ranker's `explain(ctx, ranked)` returns one plain sentence, sent to the app as `why`. Keep it honest about the objective (Baseline says it predicts watch time).
+
 ### Filter videos out completely (e.g., more parent controls)
 Same file: write `def my_filter(user, v) -> bool` (True = keep) and append it to `self.filters`. Per-user settings belong on `UserProfile` (`detoks/users.py`).
 

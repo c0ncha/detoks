@@ -106,9 +106,13 @@ class Ranker(ABC):
         self.policy = policy
 
     def candidates(self, user: UserProfile, session: Session) -> list[Video]:
-        """Videos eligible for the next batch. Default: playable and not yet served this session."""
+        """Videos eligible for the next batch: playable, not yet served, not in a topic the viewer blocked."""
         seen = session.seen
-        return [v for v in self.catalog.videos if v.has_clip and v.pid not in seen]
+        return [v for v in self.playable(session) if v.pid not in seen]
+
+    def playable(self, session: Session) -> list[Video]:
+        blocked = session.taste.blocked
+        return [v for v in self.catalog.videos if v.has_clip and v.root_id not in blocked]
 
     @abstractmethod
     def rank(self, user: UserProfile, session: Session, candidates: list[Video]) -> list[Ranked]:

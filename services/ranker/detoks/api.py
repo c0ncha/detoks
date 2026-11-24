@@ -10,6 +10,7 @@ Interactive docs at /docs.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,6 +24,7 @@ from .harm import HARM_LABELS
 from .metrics import session_summary
 from .rankers import FeedStatus, Ranked, make_rankers
 from .session import Session, SessionSettings, SessionStore, WatchEvent
+from .taste import FEEDBACK_MESSAGES, TasteStore
 from .users import PERSONAS, UserProfile, load_dataset_users
 
 
@@ -41,6 +43,11 @@ class EventIn(BaseModel):
     shared: bool = False
     commented: bool = False
     hated: bool = False
+
+
+class FeedbackIn(BaseModel):
+    pid: int
+    kind: Literal["less", "undo_less", "none", "undo_none"]
 
 
 class StatusOut(BaseModel):
@@ -94,6 +101,7 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
     users = {**load_dataset_users(), **PERSONAS} if users is None else users
     rankers = make_rankers(catalog)
     store = SessionStore()
+    tastes = TasteStore()
 
     app = FastAPI(title="Detoks ranker", version="0.1.0")
     app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_origin_regex=config.CORS_ORIGIN_REGEX,
@@ -137,7 +145,8 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
         if body.user_id not in users:
             raise HTTPException(404, f"unknown user {body.user_id}")
         s = store.add(Session(users[body.user_id], body.ranker,
-                              SessionSettings(body.daily_cap_minutes, body.feed_size)))
+                              SessionSettings(body.daily_cap_minutes, body.feed_size),
+                              taste=tastes.get(body.user_id)))
         return {"session_id": s.id, "ranker": s.ranker, "user": _user(s.user)}
 
     @app.get("/sessions/{session_id}/next", response_model=BatchOut)
@@ -154,6 +163,16 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
         v = catalog.get(body.pid)
         s.record(WatchEvent(pid=v.pid, root_id=v.root_id, duration=v.duration, **body.model_dump(exclude={"pid"})))
         return _status(rankers[s.ranker].policy.status(s))
+
+    @app.post("/sessions/{session_id}/feedback")
+    def post_feedback(session_id: str, body: FeedbackIn) -> dict:
+        """'Show less of this' / 'No videos like this' (and their undos) for the video's topic."""
+        s = get_session(session_id)
+        if body.pid not in catalog:
+            raise HTTPException(404, f"unknown video {body.pid}")
+        v = catalog.get(body.pid)
+        s.taste.apply(body.kind, v.root_id)
+        return {"kind": body.kind, "category": v.category, "message": FEEDBACK_MESSAGES[body.kind].format(cat=v.category)}
 
     @app.get("/sessions/{session_id}/recap")
     def recap(session_id: str) -> dict:

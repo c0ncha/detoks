@@ -33,7 +33,7 @@ class BaselineRanker(Ranker):
             return fresh
         # Endless: once everything is seen, recycle the least recently served half.
         last = {pid: i for i, pid in enumerate(session.served)}
-        pool = sorted((v for v in self.catalog.videos if v.has_clip), key=lambda v: last.get(v.pid, -1))
+        pool = sorted(self.playable(session), key=lambda v: last.get(v.pid, -1))
         return pool[: max(1, len(pool) // 2)]
 
     def rank(self, user: UserProfile, session: Session, candidates: list[Video]) -> list[Ranked]:

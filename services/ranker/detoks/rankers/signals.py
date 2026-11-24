@@ -15,6 +15,9 @@ def session_preference(user: UserProfile, session: Session, root_ids: list[int],
                        watch_weight: float = 0.0, active_weight: float = 0.0) -> dict[int, float]:
     """Blend long-run affinity with what happened this session; returns root_id -> [0, 1] (max = 1).
 
+    The viewer's "Show less" feedback scales a topic down *after* normalizing, so it bites even on
+    their favorite topic.
+
     watch_weight:  how much raw watch time this session reinforces a category (Baseline: high).
     active_weight: how much likes/shares/comments reinforce a category (Detoks: high).
     """
@@ -27,7 +30,7 @@ def session_preference(user: UserProfile, session: Session, root_ids: list[int],
         for c in root_ids
     }
     top = max(raw.values(), default=1.0) or 1.0
-    return {c: w / top for c, w in raw.items()}
+    return {c: w / top * session.taste.factor(c) for c, w in raw.items()}
 
 
 def mmr_rerank(items: list[Ranked], catalog: Catalog, lam: float = 0.7,

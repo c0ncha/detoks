@@ -11,6 +11,7 @@ import uuid
 from collections import Counter
 from dataclasses import dataclass, field
 
+from .taste import Taste
 from .users import UserProfile
 
 
@@ -51,6 +52,7 @@ class Session:
     user: UserProfile
     ranker: str
     settings: SessionSettings = field(default_factory=SessionSettings)
+    taste: Taste = field(default_factory=Taste)  # the viewer's persistent feedback; shared across their sessions
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     started_at: float = field(default_factory=time.time)
     events: list[WatchEvent] = field(default_factory=list)
