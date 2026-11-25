@@ -20,7 +20,8 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 | `rankers/baseline.py`, `rankers/detoks.py` | The two rankers |
 | `feed.py` | `next_batch` (policy → candidates → rank → record served) and `record` (event → session + `ranker.learn`) |
 | `metrics.py` | `session_summary`, `entropy` (recap + sim) |
-| `api.py` | FastAPI app factory `create_app(catalog, users, clip_dir)` |
+| `api.py` | FastAPI app factory `create_app(catalog, users, clip_dir, clip_url)` |
+| `clips.py` | Where clips play from: local route (default), CDN prefix, or signed R2 links (`DETOKS_CLIPS=r2`) |
 
 ## The contract
 
@@ -46,7 +47,7 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 
 - `session_preference` normalizes to max = 1. Anything meant to reduce a topic (e.g. `Taste.factor`) must apply **after** normalizing, or it does nothing to a viewer's favorite topic.
 - Embeddings are centered then unit-normalized at build time; raw features have cosine ≈ 0.998 and make MMR a no-op.
-- The 78-clip catalog is tiny; TOPIC_CAP and feed size interact with it. Don't tune weights until a sim result "looks right" — see the detoks-sim skill.
+- The default 78-clip catalog is tiny (`make ranker-subset` runs on the 622-clip subset); TOPIC_CAP and feed size interact with it. Don't tune weights until a sim result "looks right" — see the detoks-sim skill.
 
 ## Tests
 

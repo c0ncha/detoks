@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import config
+from . import clips, config
 from .catalog import Catalog
 from .feed import next_batch, record
 from .harm import HARM_LABELS
@@ -96,7 +96,8 @@ def _user(u: UserProfile) -> UserOut:
 
 # ---- app -----------------------------------------------------------------------------------
 def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | None = None,
-               clip_dir: Path = config.CLIP_DIR) -> FastAPI:
+               clip_dir: Path = config.CLIP_DIR, clip_url: clips.ClipUrl | None = None) -> FastAPI:
+    """clip_url: pid -> playable URL (see detoks/clips.py). None = this API streams files from clip_dir."""
     catalog = catalog or Catalog.load()
     users = {**load_dataset_users(), **PERSONAS} if users is None else users
     rankers = make_rankers(catalog)
@@ -115,7 +116,7 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
 
     def item(r: Ranked, request: Request) -> ItemOut:
         v = r.video
-        url = f"{config.CLIP_BASE_URL}/{v.pid}.mp4" if config.CLIP_BASE_URL else str(request.url_for("clip", pid=v.pid))
+        url = clip_url(v.pid) if clip_url else str(request.url_for("clip", pid=v.pid))
         return ItemOut(pid=v.pid, clip_url=url, title=v.title_en or v.title_cn, category=v.category,
                        duration=v.duration, score=round(r.score, 4), reasons=r.reasons, why=r.why, harm=v.harm, flagged=v.flagged)
 
@@ -208,7 +209,7 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
 
     @app.get("/clips/{pid}.mp4", name="clip")
     def clip(pid: int) -> FileResponse:
-        """Local dev only: streams sample clips from data/raw. Deployed builds set DETOKS_CLIP_BASE_URL."""
+        """Local dev only: streams sample clips from data/raw. Other sources: detoks/clips.py."""
         path = clip_dir / f"{pid}.mp4"
         if pid not in catalog or not path.exists():
             raise HTTPException(404, "clip not found")
@@ -220,6 +221,6 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
 def __getattr__(name: str):
     # Lazy so importing detoks.api (e.g. in tests) doesn't require the processed dataset.
     if name == "app":
-        globals()["app"] = create_app()
+        globals()["app"] = create_app(clip_url=clips.from_env(config.CLIP_BASE_URL))
         return globals()["app"]
     raise AttributeError(name)

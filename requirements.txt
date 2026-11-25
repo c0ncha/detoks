@@ -1,4 +1,5 @@
 # Python deps for every service. Install with: pip install -r requirements.txt  (or `make setup`)
 numpy
 pandas
+boto3  # private clip bucket (Cloudflare R2): data/fetch_subset.py and signed clip links
 -e services/ranker[dev]
