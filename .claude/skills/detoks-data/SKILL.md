@@ -8,12 +8,17 @@ description: The Detoks data pipeline and harm classifier — the tsinghua Short
 ## Dataset rules (public repo)
 
 - tsinghua-fib-lab ShortVideo_dataset has **no license**: never commit or rehost clips, raw CSVs or `.npy` files. `data/raw/` and `data/processed/` are gitignored; commit only scripts and small manifests (ID lists, `category_labels.csv`).
-- The full clip set is 3.3 TB — never bulk-download `raw_file/`. Pick a subset from the interaction log first (PLAN.md open decision; candidate pools in docs/data-notes.md).
+- The full clip set is 3.3 TB — never bulk-download `raw_file/`, and never to a laptop. The subset is listed in `data/subset.csv` and copied by the `build-subset` GitHub Actions job into a **private** R2 bucket. That job must never upload artifacts (public repo) and the bucket must never be public.
+- Upstream's full `title_en/title_en/` folder holds ASR text, not titles (only `sample_title_en/` has real titles). `build_catalog.py` drops a title identical to the transcript.
 - Upstream misspells `interaciton` in some filenames; match names on disk.
 
 ## Pipeline
 
-`make data` = `download_sample.sh` (100 clips + metadata, ~2 GB, re-runnable) → `build_catalog.py` → `classify.py`.
+Two pools, same builder:
+- **sample** (default, no keys): `make data` = `download_sample.sh` (100 clips + metadata, ~2 GB, re-runnable) → `build_catalog.py` → `classify.py` → `data/processed/`.
+- **subset** (622 clips, needs `.env` R2 keys): `select_subset.py` picks clips from the interaction log → `data/subset.csv` (committed). The `build-subset` workflow runs `fetch_subset.py sync` (server → remux to faststart → bucket, resumable, ≤3 connections), then `build_catalog.py --pool subset` + `classify.py` and pushes `processed/` to the bucket. Locally: `make subset-pull` → `data/processed-subset/`, `make ranker-subset` serves it with signed clip links (`detoks/clips.py`).
+- Bucket layout: `clips/<pid>.mp4`, `meta/{features,title_en,asr_en}/<pid>.*`, `processed/`.
+- Tests for these scripts are in `data/tests/` (fake server and bucket); `make test` runs them.
 
 `build_catalog.py` writes `data/processed/`:
 - `catalog.json` — one record per playable video (fields mirror `detoks.catalog.Video`); engagement rates smoothed toward the global prior (`PRIOR_N`).

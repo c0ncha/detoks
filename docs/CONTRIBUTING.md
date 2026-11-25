@@ -94,7 +94,7 @@ Inside `create_app()` in `detoks/api.py`. Add a test in `tests/test_api.py` that
 |---|---|---|
 | Sessions live in memory and are lost on restart | `SessionStore` | Persistent history or multi-instance hosting is needed (Postgres; same methods) |
 | One session = one "day" | `FiniteDailyFeed` | Multi-day use in the app matters |
-| Catalog = 78 sample clips; JSON + .npy files | `data/build_catalog.py` | The subset is chosen (milestone 0); the sim should use the full pool first, since it needs no clips |
-| Clips served by the API from `data/raw` | `/clips/{pid}.mp4` | Deploying: set `DETOKS_CLIP_BASE_URL` to private storage |
+| Catalog = 78 sample clips by default; 622-clip subset via `make subset-pull` | `data/build_catalog.py --pool subset` | Grow the subset (`data/select_subset.py --per-topic`); the sim should use the full pool, since it needs no clips |
+| Clips: local sample served by the API, or signed links to the R2 bucket (`DETOKS_CLIPS=r2`) | `detoks/clips.py` | Deploying: same `r2` mode with server-side keys |
 | Keyword harm classifier | `services/classify` | The classifier approach is decided |
 | Personas' affinities are hand-set | `detoks/users.py` | Never, but document them in the writeup |

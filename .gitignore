@@ -6,6 +6,7 @@
 # Data (never commit raw datasets or video files)
 data/raw/
 data/processed/
+data/processed-*/
 *.mp4
 *.webm
 *.parquet

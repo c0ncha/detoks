@@ -6,14 +6,18 @@ Reads data/raw/ (see download_sample.sh) and writes data/processed/:
   embeddings.npy   (n_videos, 256) float32, row i = catalog.json[i] (mean-pooled visual features)
   users.json       one record per dataset user: root-category affinity + mean watch ratio
 
-Pool: for now, the 100-clip sample (only those that appear in the interaction log, 78 of them).
-When the subset is chosen (PLAN.md open decision), add a pool here that reads the subset manifest.
+Pools (videos must also appear in the interaction log):
+  sample   the 100-clip sample from download_sample.sh (78 usable); clips served from data/raw.
+  subset   the clips in data/subset.csv whose metadata is in data/raw/subset/ (pulled from the
+           bucket by fetch_subset.py); the clips themselves stay in the bucket.
 
-Usage: python data/build_catalog.py [--raw data/raw] [--out data/processed]
+Usage: python data/build_catalog.py [--pool sample|subset] [--raw data/raw] [--out data/processed]
 """
 import argparse
+import csv
 import json
 import os
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -76,29 +80,43 @@ def user_profiles(ev: pd.DataFrame, root_ids: list[int]) -> list[dict]:
     return out
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--raw", default=os.path.join(HERE, "raw"))
-    ap.add_argument("--out", default=os.path.join(HERE, "processed"))
-    args = ap.parse_args()
-    raw, out = args.raw, args.out
-    os.makedirs(out, exist_ok=True)
+def pool_files(raw: Path, pool: str, manifest: Path) -> tuple[list[int], dict[str, str]]:
+    """Return (candidate pids, path templates for features / title_en / asr_en)."""
+    if pool == "sample":
+        pids = [int(f.split(".")[0]) for f in os.listdir(raw / "sample_raw_file") if f.endswith(".mp4")]
+        return pids, {"features": f"{raw}/sample_video_feature_total/{{pid}}.npy",
+                      "title_en": f"{raw}/sample_title_en/{{pid}}.txt", "asr_en": f"{raw}/sample_asr_en/{{pid}}.txt"}
+    if pool == "subset":
+        with open(manifest, newline="") as f:
+            wanted = [int(r["pid"]) for r in csv.DictReader(f)]
+        meta = raw / "subset"
+        return [p for p in wanted if (meta / "features" / f"{p}.npy").exists()], {
+            "features": f"{meta}/features/{{pid}}.npy",
+            "title_en": f"{meta}/title_en/{{pid}}.txt", "asr_en": f"{meta}/asr_en/{{pid}}.txt"}
+    raise ValueError(f"unknown pool {pool!r}")
 
-    ev, tags = load_events(raw)
+
+def build(raw: Path, out: Path, pool: str = "sample", manifest: Path = Path(HERE) / "subset.csv") -> None:
+    raw, out = Path(raw), Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    ev, tags = load_events(str(raw))
     labels = pd.read_csv(os.path.join(HERE, "category_labels.csv")).set_index("root_id").label
     stats = video_stats(ev)
     first = ev.drop_duplicates("pid").set_index("pid")
 
-    clip_dir = f"{raw}/sample_raw_file"
-    clips = {int(f.split(".")[0]) for f in os.listdir(clip_dir) if f.endswith(".mp4")}
-    pool = sorted(clips & set(first.index))
-    print(f"pool: {len(pool)} videos (sample clips present in the interaction log)")
+    candidates, paths = pool_files(raw, pool, manifest)
+    pids = sorted(set(candidates) & set(first.index))
+    print(f"pool {pool}: {len(pids)} videos ({len(candidates)} with files, minus those not in the interaction log)")
 
     videos, embs = [], []
-    for pid in pool:
+    for pid in pids:
         r, s = first.loc[pid], stats.loc[pid]
-        feat = np.load(f"{raw}/sample_video_feature_total/{pid}.npy").astype(np.float32)
+        feat = np.load(paths["features"].format(pid=pid)).astype(np.float32)
         embs.append(feat.reshape(-1, feat.shape[-1]).mean(axis=0))
+        title_en, asr_en = read_text(paths["title_en"].format(pid=pid)), read_text(paths["asr_en"].format(pid=pid))
+        if title_en and title_en == asr_en:  # upstream's full title_en/ folder holds ASR text, not titles
+            title_en = ""
         videos.append({
             "pid": int(pid),
             "duration": float(r.duration),
@@ -107,8 +125,8 @@ def main() -> None:
             "author_id": int(r.author_id),
             "author_fans": int(r.author_fans_count),
             "title_cn": r.title if isinstance(r.title, str) else "",
-            "title_en": read_text(f"{raw}/sample_title_en/{pid}.txt"),
-            "asr_en": read_text(f"{raw}/sample_asr_en/{pid}.txt"),
+            "title_en": title_en,
+            "asr_en": asr_en,
             "tags_cn": tags.get(pid, []),
             "has_clip": True,
             "stats": {k: round(float(v), 5) for k, v in s.items()},
@@ -119,14 +137,24 @@ def main() -> None:
     # which makes every video look identical to MMR. Centered, same-category pairs average ~0.2 vs ~0.0.
     emb -= emb.mean(axis=0)
     emb /= np.linalg.norm(emb, axis=1, keepdims=True).clip(min=1e-8)  # unit-normalize for cosine
-    np.save(f"{out}/embeddings.npy", emb.astype(np.float32))
-    with open(f"{out}/catalog.json", "w", encoding="utf-8") as f:
+    np.save(out / "embeddings.npy", emb.astype(np.float32))
+    with open(out / "catalog.json", "w", encoding="utf-8") as f:
         json.dump(videos, f, ensure_ascii=False, indent=1)
 
     users = user_profiles(ev, [int(c) for c in labels.index])
-    with open(f"{out}/users.json", "w", encoding="utf-8") as f:
+    with open(out / "users.json", "w", encoding="utf-8") as f:
         json.dump(users, f)
     print(f"wrote {len(videos)} videos, embeddings {emb.shape}, {len(users)} users -> {out}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--pool", choices=["sample", "subset"], default="sample")
+    ap.add_argument("--raw", default=os.path.join(HERE, "raw"))
+    ap.add_argument("--out", default=os.path.join(HERE, "processed"))
+    ap.add_argument("--manifest", default=os.path.join(HERE, "subset.csv"))
+    args = ap.parse_args()
+    build(Path(args.raw), Path(args.out), args.pool, Path(args.manifest))
 
 
 if __name__ == "__main__":

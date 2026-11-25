@@ -117,7 +117,7 @@ Dates are to be set once the deadline is confirmed.
 | 4 | Simulation and dashboard | Both rankers evaluated on simulated users; dashboard shows the metrics |
 | 5 | Demo polish | Deployed, scripted walkthrough rehearsed |
 
-Progress (2026-11-24), on the 78-clip sample: **M1** done locally (events are in memory, not Postgres). **M2** partial: the Detoks ranker and compare mode work, but the classifier is a placeholder. **M3** partial: caps, break cards, finite feed, recap and parent-control filters work; there's no parent settings UI and no friends or challenges yet. **M4** partial: the simulation harness exists, but there's no dashboard and the metrics need fixing. **M0** remaining: select the subset, set up Postgres and storage.
+Progress (2026-11-24), on the 78-clip sample: **M1** done locally (events are in memory, not Postgres). **M2** partial: the Detoks ranker and compare mode work, but the classifier is a placeholder. **M3** partial: caps, break cards, finite feed, recap and parent-control filters work; there's no parent settings UI and no friends or challenges yet. **M4** partial: the simulation harness exists, but there's no dashboard and the metrics need fixing. **M0** remaining: select the subset, set up Postgres and storage. (2026-11-25: subset selected and the storage pipeline built; it runs once the R2 bucket and secrets exist.)
 
 ## Repo layout
 
@@ -134,7 +134,9 @@ docs/              background, contributing guide, data notes
 ## Open decisions
 
 - [x] **Dataset**: tsinghua-fib-lab ShortVideo_dataset (see above)
-- [ ] **Subset size**: how many users and videos (proposal: ~2–5k videos, the users who watched them)
+- [x] **Subset size** (2026-11-25): 622 clips to start: ≤60 s, ≥5 logged views, the 50 most-watched in each of 13 topics chosen for the personas and harms (`data/select_subset.py` → `data/subset.csv`). Fewer, fuller topics make the two rankers visibly diverge; the 78-clip sample spread over 24 topics did not. Grow it by raising `--per-topic`: the whole ≤60 s pool (3,761 clips, ~9 GB) still fits R2's free tier.
+- [x] **Clip storage** (2026-11-25): a private Cloudflare R2 bucket (free up to 10 GB; downloads are free), filled by a GitHub Actions job (`build-subset`) so nothing large is downloaded to a laptop. The API hands the app signed links that expire. Measured: ~3.4 MB/s per connection from the dataset server, ~4 MB per clip, so ~25 min for the 622.
+- [ ] **English titles for the subset**: upstream's full `title_en/` folder holds the ASR transcript, not titles (only the 100-clip sample has real English titles). The builder drops those; the real titles are Chinese (`title_cn`). Options: machine-translate titles in the build job (free, e.g. an open zh→en model), or caption with the first line of the English transcript.
 - [ ] **Deadline and deliverables**: live demo, paper, presentation? Rubric?
 - [ ] **Team roles and language comfort** (Python / TypeScript)
 - [ ] **Cloud budget**: student credits, or free tiers only

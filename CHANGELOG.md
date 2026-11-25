@@ -5,6 +5,7 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 ## Unreleased
 
 ### Added
+- A 622-clip subset, fetched in the cloud instead of on a laptop. `data/select_subset.py` picks the 50 most-watched short clips in each of 13 topics (`data/subset.csv`). The manual `build-subset` GitHub Actions workflow copies them into a private Cloudflare R2 bucket and builds their catalog there. Run locally with `make subset-pull` then `make ranker-subset`; clips stream through signed links (`detoks/clips.py`). Waiting on the R2 bucket and repo secrets; see `.env.example`.
 - Live "Your feed" strip over the feed: a finding sentence ("Mostly Gaming, then Celebrity"), the last change ("Liked Food → more Food"), and a stacked strip of topic shares that animates as they move. Tap it to open the full panel (shares, "showing less", hidden topics, and a reset). Works on both rankers, so compare mode shows how each one reacts. Mute moved into the rail.
 - "Not for me" rail button: "Show less of this" / "No videos like this", confirmed in place with Undo. Blocking a topic also drops already-loaded cards of it.
 - Each clip shows a topic chip, and Why this leads with the plain-language reason; the score breakdown sits below it.
@@ -15,6 +16,7 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 - Area skills in `.claude/skills/` (`detoks-ranker`, `detoks-web`, `detoks-sim`, `detoks-data`, `detoks-quality`), so a session loads only the docs for its area.
 
 ### Changed
+- `build_catalog.py` takes `--pool sample|subset`; the sample output is byte-identical to before. `make test` and CI also run `data/tests/`.
 - Editorial redesign pass, following the human-made references in `docs/design.md`:
   - Why this leads with the reason and shows diverging bars, labelled at the ends, with zero-effect factors collapsed.
   - The home viewer picker is a ruled list with serif names.

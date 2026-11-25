@@ -1,0 +1,55 @@
+# Copies the clips listed in data/subset.csv from the dataset server into our private R2 bucket,
+# then builds the catalog for them and uploads it to the bucket (processed/). Nothing large touches
+# a laptop: teammates run `make subset-pull` (a few MB) and stream clips through signed links.
+#
+# Run it from the Actions tab ("build-subset" -> Run workflow). Re-running is safe and resumes:
+# clips already in the bucket are skipped. Try a limit of 20 first.
+#
+# Needs repository secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET.
+# The dataset has no license: never add an upload-artifact step here (artifacts on a public repo are
+# downloadable by anyone), and never make the bucket public.
+name: build-subset
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Copy at most N new clips (leave blank for all). Use 20 for a trial run."
+        required: false
+        default: "20"
+
+# The dataset server allows 3 connections in total, so never run two copies at once.
+concurrency: { group: build-subset, cancel-in-progress: false }
+permissions: { contents: read }
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      LIMIT: ${{ inputs.limit }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Copy clips, features and English text to the bucket
+        run: python data/fetch_subset.py sync ${LIMIT:+--limit "$LIMIT"}
+
+      - name: Fetch the interaction log (153 MB)
+        run: |
+          mkdir -p data/raw
+          curl -sS --fail --retry 5 -u "videodata:ShortVideo@10000" -o data/raw/interaction_sampled.csv \
+            https://fi.ee.tsinghua.edu.cn/datasets/short-video-dataset/interaction_sampled.csv
+
+      - name: Build the catalog for every clip now in the bucket
+        run: |
+          python data/fetch_subset.py pull meta data/raw/subset
+          python data/build_catalog.py --pool subset --out data/processed-subset
+          python services/classify/classify.py --data-dir data/processed-subset
+          python data/fetch_subset.py push data/processed-subset processed
