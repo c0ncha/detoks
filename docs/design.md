@@ -2,6 +2,8 @@
 
 Goal: as functional and engaging as current short-form video apps, with mindfulness built in. Keep what makes the genre good, and drop the mechanics behind the harms in [background.md](background.md).
 
+> **Direction (2026-11-28, Nathan): it should feel like TikTok. The health comes from *what the algorithm picks and why*, not from interventions layered on top.** No breathing exercises and no intention prompt. New features should be ranking changes the viewer can see and steer (Why this, Not for me, Your feed, Behind the scenes), not friction screens. The screens below marked *dropped* stay out; the rest are up for review against this test.
+
 Sources: a 2026-11-24 review of short-form video apps and two screen-time apps (an intervention-delay app and a blocking/focus app), using public App Store screenshots, official sites and published research. We borrow **patterns** only. See "Don't copy" below.
 
 ## Concept: a feed with a sunset
@@ -48,11 +50,11 @@ Today's feed is a day, and a day ends.
 | # | Screen | What | Harm |
 |---|---|---|---|
 | 1 | Feed chrome + horizon progress | Rail: Like, Send to a friend, Why this; no counts; double-tap to like; 2-line captions; horizon progress on finite feeds | Addictive loops, echo chambers |
-| 2 | Break card | 3 breathing cycles, then "I'm good, end here" (primary) / "Keep watching" (link); rotating variants so it doesn't become wallpaper | Addictive loops |
+| 2 | ~~Break card~~ *dropped 2026-11-28* | ~~3 breathing cycles~~: not TikTok-like; health comes from the ranking | Addictive loops |
 | 3 | Dusk recap | Minutes, videos, sent to friends; topic mix bar; "new to you" line; one "worth it?" check; nothing below | Echo chambers, loops, connection |
 | 4 | Why this sheet | Plain reason + "See less of this", "More things I haven't tried", "Not for me" | Echo chambers, harmful content |
 | 5 | Time cap | Setup with presets; at the cap, one bounded "+5 min, once today" (parent mode: ask a parent) | Addictive loops |
-| 6 | Intention prompt | "What are you here for?" before the feed; echoed on break and recap; weights the ranker | Loops, echo chambers |
+| 6 | ~~Intention prompt~~ *dropped 2026-11-28* | ~~"What are you here for?"~~: friction before the feed | Loops, echo chambers |
 | 7 | Do this together | Offline challenge cards; mutual reveal when both friends finish; no streaks or random-time pushes | Real-world connection |
 | 8 | Sensitive content | Blurred first frame with the reason; Skip (primary) / Watch anyway; kids: Skip only | Harmful content |
 | 9 | Parent controls | Situation cards ("School nights · 30 min · none after 9pm") | Harmful content, loops |
@@ -70,7 +72,7 @@ We want the app to look made by a person with a point of view, not like generic 
 - **Diverging bars from a centre axis** for score contributions: boosts right in sage, penalties left in ember, values labelled at the bar ends. Zero-effect rows collapse into one line.
 - **One stacked strip** for the topic mix that animates when it changes; colors by rank, always with the topic's name.
 - **Controls show their effect immediately** (the strip moves, a confirmation says what changed, Undo is right there).
-- Next: a glyph shape per topic as well as a color, a 20-dot row for today's feed, light grain on mindful surfaces only, and a breathing break card with one serif word.
+- Next: a glyph shape per topic as well as a color, a 20-dot row for today's feed, and light grain on mindful surfaces only.
 
 References (study these, don't copy them; Figma Community files are CC BY 4.0, so credit them if you reuse parts):
 - Broadsheet editorial chart kit (Figma): https://www.figma.com/community/file/1694716096403330912. Finding headlines, direct labels, hairlines, serif numerals.

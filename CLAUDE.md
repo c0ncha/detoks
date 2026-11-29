@@ -9,6 +9,7 @@ Detoks is the CMU 17-200 final project: a proof-of-concept short-form video app 
 - [PLAN.md](PLAN.md): architecture, milestones and open decisions. Read it before proposing structural changes.
 - [docs/background.md](docs/background.md): the ethical argument. Every Detoks feature traces back to a harm listed there.
 - [docs/design.md](docs/design.md): the design direction ("a feed with a sunset") and what not to copy.
+- **Product direction:** it should feel like TikTok; Detoks is healthier because of what the algorithm picks and how openly it explains itself, not because of friction screens (no breathing breaks, no intention prompts). See docs/design.md → Direction.
 - The demo exists to support claims. Never present simulation output as evidence of real well-being outcomes; label it as simulation.
 
 ## Which skill to load

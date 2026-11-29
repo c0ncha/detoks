@@ -5,6 +5,8 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 ## Unreleased
 
 ### Added
+- English captions for clips without an English title: the opening sentence of the English speech transcript (`Video.caption`, at most 80 characters). Upstream's full set has only Chinese titles.
+- No repeats across feeds: each ranker remembers what it showed each viewer (`Taste.history`), so a new feed starts with clips they haven't seen. Once they've seen everything, the half they saw longest ago comes back. "Reset what it learned" clears it too. A Refresh button in the feed header starts a new feed.
 - "Behind the scenes" toggle on the feed. A panel beside the phone (a full-screen sheet on phones) shows how the clip on screen was picked: its place among all candidates, its batch, the shortlist with runner-ups, and where variety reordered it. A live "If it picked now" list updates after every action. API: each `/next` batch now carries a `decision`, and there's a new `GET /sessions/{id}/preview`.
 - Home page "Still to build" checklist, kept in `apps/web/lib/roadmap.ts`.
 - A 622-clip subset, fetched in the cloud instead of on a laptop. `data/select_subset.py` picks the 50 most-watched short clips in each of 13 topics (`data/subset.csv`). The manual `build-subset` GitHub Actions workflow copies them into a private Cloudflare R2 bucket and builds their catalog there. Run locally with `make subset-pull` then `make ranker-subset`; clips stream through signed links (`detoks/clips.py`). Waiting on the R2 bucket and repo secrets; see `.env.example`.
@@ -18,6 +20,8 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 - Area skills in `.claude/skills/` (`detoks-ranker`, `detoks-web`, `detoks-sim`, `detoks-data`, `detoks-quality`), so a session loads only the docs for its area.
 
 ### Changed
+- Product direction (docs/design.md, CLAUDE.md): TikTok, with a healthier algorithm. The breathing break card and intention prompt were dropped from the plan and the home checklist.
+- Learning tests use a control viewer with the same viewing history, and measure Detoks by position (its 3-per-topic cap hides learning in counts).
 - The `build-subset` workflow's limit takes `all`; a blank limit became the default of 20.
 - e2e `swipeToNext` scrolls over the playing card, so it works with the phone column centred on wide screens.
 - `build_catalog.py` takes `--pool sample|subset`; the sample output is byte-identical to before. `make test` and CI also run `data/tests/`.
