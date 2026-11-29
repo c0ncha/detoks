@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "./fixtures";
 import os from "node:os";
 import { expectClipPlaying } from "./helpers";
 import { WEB_PORT } from "./ports";

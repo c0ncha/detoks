@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { expectClipPlaying } from "./helpers";
 
 test("viewer picks a persona and a ranker, and the first clip plays", async ({ page }) => {

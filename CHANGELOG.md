@@ -21,6 +21,7 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 - Area skills in `.claude/skills/` (`detoks-ranker`, `detoks-web`, `detoks-sim`, `detoks-data`, `detoks-quality`), so a session loads only the docs for its area.
 
 ### Changed
+- e2e tests start with fresh viewers (`e2e/fixtures.ts` resets each persona's taste) and run one at a time. Viewer state now persists across sessions, so tests depended on which ran before them, and the skip fix's ranking changes exposed it. The suite takes about 35 s instead of 14 s.
 - The team phase starts: the bootstrap note is gone from CLAUDE.md, so changes land through pull requests. README rewritten for teammates (what works, two ways to run it, how to contribute).
 - `make ranker-subset` is replaced by the automatic choice above; `fetch_subset.py pull --overwrite` (used by `make subset-pull`) refreshes the catalog after the cloud job rebuilds it.
 - Product direction (docs/design.md, CLAUDE.md): TikTok, with a healthier algorithm. The breathing break card and intention prompt were dropped from the plan and the home checklist.
@@ -34,6 +35,7 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 - CLAUDE.md is now a short router to the area skills. Data rules moved to `detoks-data` and the tests-first details to `detoks-quality`.
 
 ### Fixed
+- A skip counted as a vote for its topic: the second or so before swiping away went into the ranker's watch-time share, so one skip could take a topic from 25% to 70% of Baseline's feed, and the strip read "Skipped Food → more Food". Skipped clips (under 20% watched) now add nothing to preferences or to Baseline's learning, while still counting as time spent. Simulation numbers will shift.
 - CI's typecheck failed on a fresh clone (`Cannot find name 'LayoutProps'`): Next generates those types only during dev or build. `npm run typecheck` runs `next typegen` first; CI, `make test` and the quality skill use it.
 
 ### Docs

@@ -16,7 +16,7 @@ make e2e       # Playwright: real API + app in a browser on a generated fixture 
 
 Requires Python ≥ 3.11, Node ≥ 20.9 and ffmpeg (for e2e fixtures). `make ranker` serves the cloud catalog when `.env` has the R2 keys and you've run `make subset-pull` (clips stream from the bucket through signed links), otherwise the local sample; `make ranker-sample` forces the sample. The rule is `detoks/config.py:choose_catalog`. To use the app from your phone, open `http://<your-laptop-ip>:3000` on the same Wi-Fi; `make ranker` and `make web` both accept LAN connections.
 
-**Write the test first.** See "Tests first" in [CLAUDE.md](../CLAUDE.md). For app behavior, add a spec in `apps/web/e2e/`. The e2e servers run on ports 8100/3100 with their own build dir, so they don't disturb your dev servers. `npx playwright test --ui` (in `apps/web`) is the easiest way to watch and debug a test.
+**Write the test first.** See "Tests first" in [CLAUDE.md](../CLAUDE.md). For app behavior, add a spec in `apps/web/e2e/` and import `test`/`expect` from `./fixtures` (each test starts with fresh viewers). The e2e servers run on ports 8100/3100 with their own build dir, so they don't disturb your dev servers. `npx playwright test --ui` (in `apps/web`) is the easiest way to watch and debug a test.
 
 ## How a video gets to the screen
 
