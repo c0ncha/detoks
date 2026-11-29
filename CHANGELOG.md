@@ -33,6 +33,9 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
   - The home viewer picker is a ruled list with serif names.
 - CLAUDE.md is now a short router to the area skills. Data rules moved to `detoks-data` and the tests-first details to `detoks-quality`.
 
+### Fixed
+- CI's typecheck failed on a fresh clone (`Cannot find name 'LayoutProps'`): Next generates those types only during dev or build. `npm run typecheck` runs `next typegen` first; CI, `make test` and the quality skill use it.
+
 ### Docs
 - This changelog.
 - Pending: the area skills haven't been tested with skill-creator's evaluation loop yet. That loop needs a person to review the results.

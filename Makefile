@@ -42,7 +42,7 @@ sim:  ## run the offline simulation (SIMULATION ONLY, see sim/README.md)
 
 test:  ## Python tests (no dataset needed) + web typecheck and lint
 	$(PY) -m pytest -q services/ranker data/tests
-	cd apps/web && npx tsc --noEmit && npm run lint
+	cd apps/web && npm run typecheck && npm run lint
 
 e2e:  ## Playwright browser tests: real API + app on a synthetic fixture (needs ffmpeg; no dataset)
 	cd apps/web && npm run test:e2e

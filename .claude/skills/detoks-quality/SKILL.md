@@ -14,9 +14,9 @@ Several people vibe-code this repo. Consistency comes from everyone doing the sa
 3. **Implement the minimum** to pass. If a test passed on its first run, break the code briefly to prove the test can fail.
 4. **Run everything:**
    ```bash
-   .venv/bin/python -m pytest -q services/ranker
+   .venv/bin/python -m pytest -q services/ranker data/tests
    make e2e
-   cd apps/web && npx tsc --noEmit && npm run lint
+   cd apps/web && npm run typecheck && npm run lint
    ```
    For visual changes, also screenshot the real app and look at it.
 5. **Update docs in the same commit:** the area skill (`.claude/skills/detoks-*`) if you changed a contract or gotcha, `docs/CONTRIBUTING.md` if you added an extension point, `PLAN.md` if you made a design decision, and a line in `CHANGELOG.md` under **Unreleased**.
