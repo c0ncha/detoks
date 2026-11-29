@@ -5,6 +5,7 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 ## Unreleased
 
 ### Added
+- `make ranker` connects to the cloud bucket on its own: with R2 keys in `.env` and `make subset-pull` done, it serves the 622-clip catalog and streams clips through signed links; otherwise the local sample (`detoks/config.py:choose_catalog`). `make ranker-sample` forces the sample, and `/health` reports which catalog is in use. The API reads `.env` (shell variables win).
 - English captions for clips without an English title: the opening sentence of the English speech transcript (`Video.caption`, at most 80 characters). Upstream's full set has only Chinese titles.
 - No repeats across feeds: each ranker remembers what it showed each viewer (`Taste.history`), so a new feed starts with clips they haven't seen. Once they've seen everything, the half they saw longest ago comes back. "Reset what it learned" clears it too. A Refresh button in the feed header starts a new feed.
 - "Behind the scenes" toggle on the feed. A panel beside the phone (a full-screen sheet on phones) shows how the clip on screen was picked: its place among all candidates, its batch, the shortlist with runner-ups, and where variety reordered it. A live "If it picked now" list updates after every action. API: each `/next` batch now carries a `decision`, and there's a new `GET /sessions/{id}/preview`.
@@ -20,6 +21,8 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 - Area skills in `.claude/skills/` (`detoks-ranker`, `detoks-web`, `detoks-sim`, `detoks-data`, `detoks-quality`), so a session loads only the docs for its area.
 
 ### Changed
+- The team phase starts: the bootstrap note is gone from CLAUDE.md, so changes land through pull requests. README rewritten for teammates (what works, two ways to run it, how to contribute).
+- `make ranker-subset` is replaced by the automatic choice above; `fetch_subset.py pull --overwrite` (used by `make subset-pull`) refreshes the catalog after the cloud job rebuilds it.
 - Product direction (docs/design.md, CLAUDE.md): TikTok, with a healthier algorithm. The breathing break card and intention prompt were dropped from the plan and the home checklist.
 - Learning tests use a control viewer with the same viewing history, and measure Detoks by position (its 3-per-topic cap hides learning in counts).
 - The `build-subset` workflow's limit takes `all`; a blank limit became the default of 20.

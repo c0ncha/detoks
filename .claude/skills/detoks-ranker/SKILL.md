@@ -49,7 +49,7 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 
 - `session_preference` normalizes to max = 1. Anything meant to reduce a topic (e.g. `Taste.factor`) must apply **after** normalizing, or it does nothing to a viewer's favorite topic.
 - Embeddings are centered then unit-normalized at build time; raw features have cosine ≈ 0.998 and make MMR a no-op.
-- The default 78-clip catalog is tiny (`make ranker-subset` runs on the 622-clip subset); TOPIC_CAP and feed size interact with it. Don't tune weights until a sim result "looks right" — see the detoks-sim skill.
+- The default 78-clip catalog is tiny (`make ranker` uses the 622-clip subset once it's pulled; `/health` shows which); TOPIC_CAP and feed size interact with it. Don't tune weights until a sim result "looks right" — see the detoks-sim skill.
 
 ## Tests
 

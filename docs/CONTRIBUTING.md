@@ -2,18 +2,19 @@
 
 Branch and commit rules are in [CLAUDE.md](../CLAUDE.md). This page covers how the code fits together and where each kind of change belongs. Using Claude Code? It loads the matching area skill from `.claude/skills/` (see the table in CLAUDE.md). Every change also adds a line to [CHANGELOG.md](../CHANGELOG.md).
 
-## Get running (about 10 minutes, plus the ~2 GB download)
+## Get running (about 10 minutes)
 
 ```bash
 make setup     # .venv + Python deps + web deps
-make data      # download the sample, build data/processed, run the harm classifier
-make ranker    # terminal 1: API on http://localhost:8000 (try /docs)
+cp .env.example .env && make subset-pull   # the 622-clip cloud catalog (paste read-only R2 keys from Nathan into .env)
+#   or: make data                          # the 100-clip sample offline (~2 GB download, no keys)
+make ranker    # terminal 1: API on http://localhost:8000 (try /docs; /health says which catalog)
 make web       # terminal 2: app on http://localhost:3000
 make test      # Python tests + typecheck + lint; synthetic catalog, no dataset needed
 make e2e       # Playwright: real API + app in a browser on a generated fixture (needs ffmpeg)
 ```
 
-Requires Python ≥ 3.11, Node ≥ 20.9 and ffmpeg (for e2e fixtures). To use the app from your phone, open `http://<your-laptop-ip>:3000` on the same Wi-Fi; `make ranker` and `make web` both accept LAN connections.
+Requires Python ≥ 3.11, Node ≥ 20.9 and ffmpeg (for e2e fixtures). `make ranker` serves the cloud catalog when `.env` has the R2 keys and you've run `make subset-pull` (clips stream from the bucket through signed links), otherwise the local sample; `make ranker-sample` forces the sample. The rule is `detoks/config.py:choose_catalog`. To use the app from your phone, open `http://<your-laptop-ip>:3000` on the same Wi-Fi; `make ranker` and `make web` both accept LAN connections.
 
 **Write the test first.** See "Tests first" in [CLAUDE.md](../CLAUDE.md). For app behavior, add a spec in `apps/web/e2e/`. The e2e servers run on ports 8100/3100 with their own build dir, so they don't disturb your dev servers. `npx playwright test --ui` (in `apps/web`) is the easiest way to watch and debug a test.
 
@@ -21,6 +22,7 @@ Requires Python ≥ 3.11, Node ≥ 20.9 and ffmpeg (for e2e fixtures). To use th
 
 ```
 data/raw  --build_catalog.py-->  data/processed/{catalog.json, embeddings.npy, users.json}
+  (cloud: the build-subset workflow writes the same files to the bucket; make subset-pull -> data/processed-subset/)
                                       ^ harm_labels.json  <-- services/classify/classify.py
                                       |
               detoks.catalog.Catalog.load()  (one shared, read-only Catalog)
@@ -97,7 +99,7 @@ Inside `create_app()` in `detoks/api.py`. Add a test in `tests/test_api.py` that
 |---|---|---|
 | Sessions live in memory and are lost on restart | `SessionStore` | Persistent history or multi-instance hosting is needed (Postgres; same methods) |
 | One session = one "day" | `FiniteDailyFeed` | Multi-day use in the app matters |
-| Catalog = 78 sample clips by default; 622-clip subset via `make subset-pull` | `data/build_catalog.py --pool subset` | Grow the subset (`data/select_subset.py --per-topic`); the sim should use the full pool, since it needs no clips |
+| Catalog = the 622-clip subset after `make subset-pull` (with keys), else 78 sample clips | `data/build_catalog.py --pool subset` | Grow the subset (`data/select_subset.py --per-topic`); the sim should use the full pool, since it needs no clips |
 | Clips: local sample served by the API, or signed links to the R2 bucket (`DETOKS_CLIPS=r2`) | `detoks/clips.py` | Deploying: same `r2` mode with server-side keys |
 | Keyword harm classifier | `services/classify` | The classifier approach is decided |
 | Personas' affinities are hand-set | `detoks/users.py` | Never, but document them in the writeup |
