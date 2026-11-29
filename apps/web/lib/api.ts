@@ -68,6 +68,33 @@ export interface RankerState {
   last_change: string; // e.g. "Liked Food → more Food"
 }
 
+/** Where every catalog clip stood for one decision; each clip counts once, in this order. */
+export interface Pool {
+  total: number;
+  hidden: number;     // in topics the viewer hid ("No videos like this")
+  watched: number;    // already served this session
+  filtered: number;   // removed by the ranker's own rules (Detoks parent controls)
+  considered: number; // what the ranker scored
+}
+
+export interface Candidate {
+  pid: number;
+  title: string;
+  category: string;
+  score: number;
+  reasons: Record<string, number>;
+  position: number;   // 1-based place in the final order
+  score_rank: number; // 1-based place by raw score; differs when a rerank (variety) moved it
+  picked: boolean;
+}
+
+/** What the ranker considered for one batch (from /next) or would pick right now (from /preview). */
+export interface Decision {
+  pool: Pool;
+  shortlist: Candidate[]; // the picks, then the best runner-ups
+  served_before: number;
+}
+
 export interface WatchEventIn {
   pid: number;
   watch_seconds: number;
@@ -91,7 +118,8 @@ export const api = {
   createSession: (body: { user_id: string; ranker: RankerName; daily_cap_minutes?: number; feed_size?: number }) =>
     call<{ session_id: string }>("/sessions", { method: "POST", body: JSON.stringify(body) }),
   next: (sessionId: string, n = 5) =>
-    call<{ items: FeedItem[]; status: FeedStatus }>(`/sessions/${sessionId}/next?n=${n}`),
+    call<{ items: FeedItem[]; status: FeedStatus; decision: Decision | null }>(`/sessions/${sessionId}/next?n=${n}`),
+  preview: (sessionId: string, n = 5) => call<Decision | null>(`/sessions/${sessionId}/preview?n=${n}`),
   event: (sessionId: string, e: WatchEventIn) =>
     call<FeedStatus>(`/sessions/${sessionId}/events`, { method: "POST", body: JSON.stringify(e) }),
   recap: (sessionId: string) => call<Recap>(`/sessions/${sessionId}/recap`),

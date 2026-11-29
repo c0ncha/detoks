@@ -1,4 +1,5 @@
 import Picker from "@/components/Picker";
+import Roadmap from "@/components/Roadmap";
 
 export default function Home() {
   return (
@@ -13,6 +14,7 @@ export default function Home() {
         <b className="text-sage">Detoks</b> ranker.
       </p>
       <Picker />
+      <Roadmap />
     </main>
   );
 }

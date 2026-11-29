@@ -29,3 +29,9 @@ export const NotForMe = ({ className }: P) => (
     <circle cx="12" cy="12" r="8.5" /><path d="M8 12h8" />
   </svg>
 );
+/** Behind the scenes: a card with another one peeking out from behind it. */
+export const Layers = ({ className }: P) => (
+  <svg {...base} width={20} height={20} className={className}>
+    <rect x="4" y="8" width="11" height="12" rx="2" /><path d="M9 4.5h9a2 2 0 0 1 2 2V16" />
+  </svg>
+);

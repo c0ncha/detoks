@@ -16,6 +16,8 @@ Next.js **16** (App Router, Tailwind 4, React 19). It differs from older Next ve
 | `components/VideoCard.tsx` | One clip: playback, watch-time measurement, rail (Like, Send to a friend, Why this), double-tap like, Why sheet |
 | `components/NotForMeSheet.tsx` | Feedback sheet (less / none + Undo); `Feed.onFeedback` posts it and drops loaded cards of a blocked topic |
 | `components/YourFeed.tsx` | Live strip + panel from `GET /state`. `Feed.refreshState()` re-reads it after events, feedback and reset — call it after anything new that can change ranker beliefs. Topic colors go by rank (top 5), never by id, so the strip has no duplicates |
+| `components/BehindTheScenes.tsx` | Toggleable panel (beside the phone at `lg`, full-screen sheet on phones): how the on-screen clip's batch was chosen (each video row keeps its batch's `decision`) and a live "If it picked now" preview that `refreshState` re-fetches only while the panel is open. `Feed`'s `behindScenes` prop: undefined = no slot (compare mode), boolean = slot shown/hidden |
+| `lib/roadmap.ts` + `components/Roadmap.tsx` | Home-page "Still to build" checklist. Delete an item when it ships; keep it ~10 items and in step with PLAN.md |
 | `components/HorizonProgress.tsx` | "Today's N" progress (finite feeds only) |
 | `components/icons/` | Our own line icons — don't import another app's icons |
 | `app/*/page.tsx` | Server wrapper in `<Suspense>` around a client component that reads `useSearchParams` (required with `cacheComponents`) |
@@ -32,6 +34,6 @@ Next.js **16** (App Router, Tailwind 4, React 19). It differs from older Next ve
 ## Tests (Playwright, `apps/web/e2e/`)
 
 - `make e2e` starts the real ranker on a generated fixture (`e2e/fixture/make_fixture.py`, ffmpeg) at :8100 and `next dev` at :3100 with its own build dir, so it runs beside your dev servers. Debug with `npx playwright test --ui`.
-- Test what the viewer sees: roles, accessible names, text, a playing `<video>`. Helpers in `e2e/helpers.ts` (`expectClipPlaying`, `swipeToNext`, `playingCard`). `swipeToNext` waits for the swipe to land — never assert right after a wheel event.
+- Test what the viewer sees: roles, accessible names, text, a playing `<video>`. Helpers in `e2e/helpers.ts` (`expectClipPlaying`, `swipeToNext`, `playingCard`). `swipeToNext` scrolls over the playing card (works when the phone column is centred) and waits for the swipe to land — never assert right after a wheel event. For a laptop layout, `test.use({ viewport, isMobile: false, hasTouch: false })` inside a `describe` (not a whole device preset; that forces a new worker).
 - Give new controls an accessible name (`aria-label`) and state (`aria-pressed`) — that is both accessibility and the test hook. Buttons with a visible detail line get `aria-label` = the label and `aria-describedby` = the detail, or their accessible names run together. Labels that carry data use a `Name: value` form (the topic chip is `aria-label="Topic: Food"`) so tests can read the value.
 - Tests can't judge looks. After a visual change, screenshot the real app (real clips at `localhost:3000` with `make ranker` + `make web`) and look at it.

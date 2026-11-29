@@ -24,8 +24,9 @@ export async function playingCard(page: Page): Promise<number> {
 /** Swipe up to the next card, as a viewer would, and wait until the swipe has landed. */
 export async function swipeToNext(page: Page) {
   const before = await playingCard(page);
-  const { height } = page.viewportSize()!;
-  await page.mouse.move(10, height / 2);
-  await page.mouse.wheel(0, height);
+  // Scroll over the feed itself: on wide screens the phone column is centred, not at the left edge.
+  const box = (await page.locator(`[data-index="${before}"]`).boundingBox())!;
+  await page.mouse.move(box.x + 10, box.y + box.height / 2);
+  await page.mouse.wheel(0, box.height);
   await expect.poll(() => playingCard(page), { timeout: 10_000 }).not.toBe(before);
 }

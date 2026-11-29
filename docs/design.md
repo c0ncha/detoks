@@ -57,6 +57,10 @@ Today's feed is a day, and a day ends.
 | 8 | Sensitive content | Blurred first frame with the reason; Skip (primary) / Watch anyway; kids: Skip only | Harmful content |
 | 9 | Parent controls | Situation cards ("School nights · 30 min · none after 9pm") | Harmful content, loops |
 
+## Behind the scenes
+
+A toggle on the feed opens a panel beside the phone (a full-screen sheet on phones) that shows the algorithm working: the clip's place in its batch ("Picked #3 of 78 candidates. Variety moved it up from #10 by score."), the shortlist with picks marked and runner-ups dimmed, and a live "If it picked now" list with a funnel of what was ruled out (watched, hidden topics, parent controls). It says plainly that a batch is chosen together, so actions show up in the next batch. Same editorial rules as below.
+
 ## Editorial, not dashboard
 
 We want the app to look made by a person with a point of view, not like generic generated UI (identical rounded cards, purple gradients, emoji icons, progress-bar breakdowns). Moves we use:

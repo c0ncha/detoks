@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type FeedbackKind, type FeedItem, type FeedStatus, type RankerName, type RankerState, type Recap, type WatchEventIn } from "@/lib/api";
+import { api, type Decision, type FeedbackKind, type FeedItem, type FeedStatus, type RankerName, type RankerState, type Recap, type WatchEventIn } from "@/lib/api";
+import BehindTheScenes from "./BehindTheScenes";
 import HorizonProgress from "./HorizonProgress";
 import VideoCard from "./VideoCard";
 import { YourFeedPanel, YourFeedStrip } from "./YourFeed";
 
 type Row =
-  | { kind: "video"; key: string; item: FeedItem }
+  | { kind: "video"; key: string; item: FeedItem; decision?: Decision }
   | { kind: "break"; key: string; message: string }
   | { kind: "end"; key: string; status: FeedStatus };
 
@@ -18,6 +19,9 @@ interface Props {
   dailyCapMinutes?: number;
   feedSize?: number;
   header?: React.ReactNode; // shown top-left over the video, beside the progress line
+  /** Show the "Behind the scenes" panel (beside the phone on wide screens). Undefined = no panel slot at all. */
+  behindScenes?: boolean;
+  onCloseBehindScenes?: () => void;
 }
 
 const BATCH = 5;
@@ -27,7 +31,7 @@ const BATCH = 5;
  * continues (ok), pauses for a break card (break) or stops (ended); this component only renders that and reports
  * watch events. New card types (e.g. a challenge prompt) go in `Row` and the render switch below.
  */
-export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize, header }: Props) {
+export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize, header, behindScenes, onCloseBehindScenes }: Props) {
   // Parents remount Feed (via `key`) to start a new session; see FeedPage/ComparePage.
   const [rows, setRows] = useState<Row[]>([]);
   const [active, setActive] = useState(0);
@@ -36,6 +40,8 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
   const [feedTotal, setFeedTotal] = useState<number | null>(null); // finite feeds only
   const [rankerState, setRankerState] = useState<RankerState | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [preview, setPreview] = useState<Decision | null>(null);
+  const showInsight = useRef(false);
   const session = useRef<string | null>(null);
   const rowCount = useRef(0);
   const loading = useRef(false);
@@ -61,18 +67,30 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
     return api.recap(sid).catch(() => null);
   }, []);
 
-  // Re-read what the ranker believes. Called after anything that can change it (events, feedback, reset).
+  // Re-read what the ranker believes (and, with Behind the scenes open, what it would pick now).
+  // Called after anything that can change it: new batches, events, feedback, reset.
   const refreshState = useCallback(async () => {
     const sid = session.current;
-    if (sid) setRankerState(await api.state(sid).catch(() => null));
+    if (!sid) return;
+    const [state, next] = await Promise.all([
+      api.state(sid).catch(() => null),
+      showInsight.current ? api.preview(sid).catch(() => null) : Promise.resolve(undefined),
+    ]);
+    setRankerState(state);
+    if (next !== undefined) setPreview(next);
   }, []);
+
+  useEffect(() => {
+    showInsight.current = !!behindScenes;
+    if (behindScenes) refreshState();
+  }, [behindScenes, refreshState]);
 
   const loadMore = useCallback(async () => {
     const sid = session.current;
     if (!sid || loading.current || ended.current) return;
     loading.current = true;
     try {
-      const { items, status } = await api.next(sid, BATCH);
+      const { items, status, decision } = await api.next(sid, BATCH);
       setFeedTotal(status.feed_size);
       if (status.state === "ended" || items.length === 0) {
         endFeed(sid, status);
@@ -81,14 +99,15 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
       setRows((prev) => [
         ...prev,
         ...(status.state === "break" ? [{ kind: "break" as const, key: `break-${prev.length}`, message: status.message }] : []),
-        ...items.map((item) => ({ kind: "video" as const, key: `v-${item.pid}-${prev.length}`, item })),
+        ...items.map((item) => ({ kind: "video" as const, key: `v-${item.pid}-${prev.length}`, item, decision: decision ?? undefined })),
       ]);
+      if (showInsight.current) refreshState(); // serving a batch changes what's left to pick
     } catch (e) {
       setError(String(e));
     } finally {
       loading.current = false;
     }
-  }, [endFeed]);
+  }, [endFeed, refreshState]);
 
   useEffect(() => {
     let cancelled = false;
@@ -151,7 +170,8 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
     refreshState();
   }, [userId, refreshState]);
 
-  return (
+  const activeRow = rows[active];
+  const phone = (
     <div className="flex h-full flex-col">
       {label && <div className="px-3 py-2 text-center text-sm font-medium text-mist">{label}</div>}
       {error && <div className="m-3 rounded-xl bg-ember/15 p-3 text-sm text-ember">{error}</div>}
@@ -181,6 +201,18 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
         {rows.length === 0 && !error && <div className="p-6 text-center text-mist">Loading…</div>}
       </div>
       </div>
+    </div>
+  );
+  if (behindScenes === undefined) return phone;
+  return (
+    <div className="flex h-full justify-center lg:gap-8">
+      <div className="h-full w-full max-w-md">{phone}</div>
+      {behindScenes && (
+        <BehindTheScenes ranker={ranker} preview={preview} hiddenTopics={rankerState?.blocked ?? []}
+          item={activeRow?.kind === "video" ? activeRow.item : undefined}
+          decision={activeRow?.kind === "video" ? activeRow.decision : undefined}
+          onClose={() => onCloseBehindScenes?.()} />
+      )}
     </div>
   );
 }
