@@ -52,7 +52,9 @@ class BaselineRanker(Ranker):
 
     def learn(self, learned: Counter[int], event: WatchEvent) -> None:
         # What you watch is what you get: every second watched pulls future sessions toward the topic.
-        learned[event.root_id] += WATCH_LEARNING_RATE * min(event.watch_ratio, 1.0)
+        # A skip teaches nothing (it isn't watching).
+        if not event.skipped:
+            learned[event.root_id] += WATCH_LEARNING_RATE * min(event.watch_ratio, 1.0)
 
     def explain(self, ctx: RankContext, r: Ranked) -> str:
         # Honest about the objective: it is a watch-time prediction, reinforced by what you watched.

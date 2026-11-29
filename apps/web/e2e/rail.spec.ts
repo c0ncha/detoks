@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { expectClipPlaying, playingCard } from "./helpers";
 
 async function onScreenCard(page: import("@playwright/test").Page) {

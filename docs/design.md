@@ -2,7 +2,7 @@
 
 Goal: as functional and engaging as current short-form video apps, with mindfulness built in. Keep what makes the genre good, and drop the mechanics behind the harms in [background.md](background.md).
 
-> **Direction (2026-11-28, Nathan): it should feel like TikTok. The health comes from *what the algorithm picks and why*, not from interventions layered on top.** No breathing exercises and no intention prompt. New features should be ranking changes the viewer can see and steer (Why this, Not for me, Your feed, Behind the scenes), not friction screens. The screens below marked *dropped* stay out; the rest are up for review against this test.
+> **Direction (2026-11-28, Nathan): it should feel like TikTok. The health comes from *what the algorithm picks and why*, not from interventions layered on top.** No breathing exercises and no intention prompt. New features should be ranking changes the viewer can see and steer (Why this, Not for me, Your feed, Behind the scenes), not friction screens. The screens below marked *dropped* stay out; the rest are up for review against this test. **Kept:** the plain break card every 10 minutes ("Time for a break?", swipe to keep watching) and the finite daily feed.
 
 Sources: a 2026-11-24 review of short-form video apps and two screen-time apps (an intervention-delay app and a blocking/focus app), using public App Store screenshots, official sites and published research. We borrow **patterns** only. See "Don't copy" below.
 

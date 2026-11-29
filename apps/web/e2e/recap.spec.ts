@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { expectClipPlaying, swipeToNext } from "./helpers";
 
 test("a finished Detoks feed ends with a recap of what the viewer watched and shared", async ({ page }) => {

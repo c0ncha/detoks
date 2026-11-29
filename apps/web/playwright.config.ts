@@ -12,7 +12,9 @@ const fixture = path.join(__dirname, "e2e/.fixture");
 
 export default defineConfig({
   testDir: "./e2e",
-  fullyParallel: true,
+  // One at a time: tests share one ranker server, and each starts by resetting the personas (e2e/fixtures.ts).
+  fullyParallel: false,
+  workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
