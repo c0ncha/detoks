@@ -6,6 +6,7 @@ in memory (see tests/conftest.py), so tests and experiments never need the datas
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -13,6 +14,8 @@ import numpy as np
 
 from . import config
 from .harm import FLAG_THRESHOLD
+
+CAPTION_MAX = 80  # characters of transcript used as a caption
 
 
 @dataclass
@@ -32,6 +35,19 @@ class Video:
     stats: dict[str, float] = field(default_factory=dict)
     # Harm label -> score in [0, 1], from the classifier. Empty means "not classified yet".
     harm: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def caption(self) -> str:
+        """What the app shows under the clip: the English title, else the opening of the English speech
+        transcript (most subset clips have only a Chinese title), else the original title."""
+        if self.title_en:
+            return self.title_en
+        if self.asr_en:
+            first = re.split(r"(?<=[.!?])\s", self.asr_en.strip(), maxsplit=1)[0]
+            if len(first) <= CAPTION_MAX:
+                return first
+            return first[:CAPTION_MAX].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+        return self.title_cn
 
     @property
     def harm_score(self) -> float:

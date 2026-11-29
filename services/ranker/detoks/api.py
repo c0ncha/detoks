@@ -119,7 +119,7 @@ def _decision(d: Decision) -> DecisionOut:
     top = d.ranked[:d.picked + RUNNER_UPS]
     return DecisionOut(
         pool=PoolOut(**vars(d.pool)), served_before=d.served_before,
-        shortlist=[CandidateOut(pid=r.video.pid, title=r.video.title_en or r.video.title_cn, category=r.video.category,
+        shortlist=[CandidateOut(pid=r.video.pid, title=r.video.caption, category=r.video.category,
                                 score=round(r.score, 4), reasons=r.reasons, position=i,
                                 score_rank=d.score_rank[r.video.pid], picked=i <= d.picked)
                    for i, r in enumerate(top, 1)])
@@ -157,7 +157,7 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
     def item(r: Ranked, request: Request) -> ItemOut:
         v = r.video
         url = clip_url(v.pid) if clip_url else str(request.url_for("clip", pid=v.pid))
-        return ItemOut(pid=v.pid, clip_url=url, title=v.title_en or v.title_cn, category=v.category,
+        return ItemOut(pid=v.pid, clip_url=url, title=v.caption, category=v.category,
                        duration=v.duration, score=round(r.score, 4), reasons=r.reasons, why=r.why, harm=v.harm, flagged=v.flagged)
 
     @app.get("/health")
