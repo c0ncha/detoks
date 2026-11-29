@@ -8,6 +8,9 @@ Two parts:
   Each ranker's `learn()` updates its set; feed.record() calls it for every watch event. Added to the
   viewer's long-run affinity in rankers/signals.session_preference.
 
+- **History**, one per ranker: which clips each ranker has already shown this viewer, in any session,
+  so a new feed shows new clips (Ranker.candidates). Per ranker so compare mode stays fair.
+
 Stored in memory for now (TasteStore).
 """
 from __future__ import annotations
@@ -23,15 +26,28 @@ class Taste:
     less: Counter[int] = field(default_factory=Counter)  # root_id -> times the viewer asked for less
     blocked: set[int] = field(default_factory=set)       # root_ids the viewer never wants to see
     learned: dict[str, Counter[int]] = field(default_factory=dict)  # ranker name -> root_id -> weight
+    history: dict[str, dict[int, int]] = field(default_factory=dict)  # ranker name -> pid -> when last shown
+    _clock: int = 0
 
     def learned_for(self, ranker: str) -> Counter[int]:
         return self.learned.setdefault(ranker, Counter())
 
+    def history_for(self, ranker: str) -> dict[int, int]:
+        """pid -> a counter that grows with each clip shown; smaller = shown longer ago."""
+        return self.history.setdefault(ranker, {})
+
+    def remember_shown(self, ranker: str, pids: list[int]) -> None:
+        h = self.history_for(ranker)
+        for pid in pids:
+            self._clock += 1
+            h[pid] = self._clock
+
     def clear(self) -> None:
-        """Forget everything: feedback and learned weights (in place, so open sessions see it too)."""
+        """Forget everything: feedback, learned weights and history (in place, so open sessions see it too)."""
         self.less.clear()
         self.blocked.clear()
         self.learned.clear()
+        self.history.clear()
 
     def factor(self, root_id: int) -> float:
         return LESS_FACTOR ** self.less[root_id]

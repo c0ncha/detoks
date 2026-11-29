@@ -107,9 +107,16 @@ class Ranker(ABC):
         self.policy = policy
 
     def candidates(self, user: UserProfile, session: Session) -> list[Video]:
-        """Videos eligible for the next batch: playable, not yet served, not in a topic the viewer blocked."""
-        seen = session.seen
-        return [v for v in self.playable(session) if v.pid not in seen]
+        """Videos eligible for the next batch: playable, not in a topic the viewer blocked, not served this
+        session, and not shown by this ranker in an earlier session. Once the viewer has seen everything,
+        the half they saw longest ago comes back."""
+        today = [v for v in self.playable(session) if v.pid not in session.seen]
+        before = session.taste.history_for(self.name)
+        new = [v for v in today if v.pid not in before]
+        if new or not today:
+            return new
+        oldest_first = sorted(today, key=lambda v: before[v.pid])
+        return oldest_first[: max(1, len(oldest_first) // 2)]
 
     def playable(self, session: Session) -> list[Video]:
         blocked = session.taste.blocked

@@ -122,7 +122,7 @@ function Row({ c, ranker, max, current }: { c: Candidate; ranker: RankerName; ma
 
 function Funnel({ pool, hiddenTopics, ranker }: { pool: Decision["pool"]; hiddenTopics: string[]; ranker: RankerName }) {
   const rows: [string, number][] = [
-    ["Already watched", pool.watched],
+    ["Already seen", pool.watched],
     [`Hidden topics${hiddenTopics.length ? ` (${hiddenTopics.join(", ")})` : ""}`, pool.hidden],
     [ranker === "detoks" ? "Filtered by parent controls" : "Filtered by rules", pool.filtered],
   ];

@@ -18,7 +18,7 @@ class Pool:
     """Where every clip in the catalog stood for one decision. Each clip counts once, in this order."""
     total: int       # playable clips in the catalog
     hidden: int      # in a topic the viewer chose "No videos like this" for
-    watched: int     # already served this session
+    watched: int     # already seen: this session, or shown by this ranker in an earlier one
     filtered: int    # removed by the ranker's own rules (e.g. Detoks parent controls)
     considered: int  # what rank() scored
 
@@ -50,7 +50,7 @@ def decide(ranker: Ranker, session: Session, n: int) -> Decision:
 def _pool(ranker: Ranker, session: Session, candidates: list) -> Pool:
     clips = [v for v in ranker.catalog.videos if v.has_clip]
     considered = {v.pid for v in candidates}
-    blocked, seen = session.taste.blocked, session.seen
+    blocked, seen = session.taste.blocked, session.seen | set(session.taste.history_for(ranker.name))
     hidden = sum(v.root_id in blocked for v in clips)
     watched = sum(v.root_id not in blocked and v.pid in seen and v.pid not in considered for v in clips)
     return Pool(len(clips), hidden, watched, len(clips) - hidden - watched - len(considered), len(considered))
@@ -68,6 +68,7 @@ def next_batch(ranker: Ranker, session: Session, n: int = 5) -> Batch:
     decision = decide(ranker, session, n)
     ranked = decision.ranked[:decision.picked]
     session.served.extend(r.video.pid for r in ranked)
+    session.taste.remember_shown(ranker.name, [r.video.pid for r in ranked])
     return Batch(ranked, status, decision)
 
 

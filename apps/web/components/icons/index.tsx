@@ -35,3 +35,9 @@ export const Layers = ({ className }: P) => (
     <rect x="4" y="8" width="11" height="12" rx="2" /><path d="M9 4.5h9a2 2 0 0 1 2 2V16" />
   </svg>
 );
+/** Refresh: one open circular arrow. */
+export const Refresh = ({ className }: P) => (
+  <svg {...base} width={20} height={20} className={className}>
+    <path d="M19 12a7 7 0 1 1-2.05-4.95" /><path d="M19 4.5V8h-3.5" />
+  </svg>
+);
