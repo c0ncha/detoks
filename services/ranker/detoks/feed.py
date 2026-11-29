@@ -2,6 +2,8 @@
 
 The API and the simulation both go through next_batch(), so they exercise the same code path.
 record() is the one place a watch event enters a session and teaches the ranker (Taste.learned).
+Every batch carries a Decision (what was considered, filtered and picked) for the app's
+"Behind the scenes" view; preview() makes the same decision without serving anything.
 """
 from __future__ import annotations
 
@@ -12,9 +14,46 @@ from .session import Session, WatchEvent
 
 
 @dataclass
+class Pool:
+    """Where every clip in the catalog stood for one decision. Each clip counts once, in this order."""
+    total: int       # playable clips in the catalog
+    hidden: int      # in a topic the viewer chose "No videos like this" for
+    watched: int     # already served this session
+    filtered: int    # removed by the ranker's own rules (e.g. Detoks parent controls)
+    considered: int  # what rank() scored
+
+
+@dataclass
+class Decision:
+    pool: Pool
+    ranked: list[Ranked]        # the full ranking, in display order
+    score_rank: dict[int, int]  # pid -> 1-based rank by raw score, before any rerank
+    picked: int                 # how many from the top were served
+    served_before: int          # clips served before this decision
+
+
+@dataclass
 class Batch:
     items: list[Ranked]
     status: FeedStatus
+    decision: Decision | None = None
+
+
+def decide(ranker: Ranker, session: Session, n: int) -> Decision:
+    candidates = ranker.candidates(session.user, session)
+    ranked = ranker.rank(session.user, session, candidates)
+    by_score = sorted(ranked, key=lambda r: -r.score)
+    return Decision(_pool(ranker, session, candidates), ranked,
+                    {r.video.pid: i for i, r in enumerate(by_score, 1)}, min(n, len(ranked)), len(session.served))
+
+
+def _pool(ranker: Ranker, session: Session, candidates: list) -> Pool:
+    clips = [v for v in ranker.catalog.videos if v.has_clip]
+    considered = {v.pid for v in candidates}
+    blocked, seen = session.taste.blocked, session.seen
+    hidden = sum(v.root_id in blocked for v in clips)
+    watched = sum(v.root_id not in blocked and v.pid in seen and v.pid not in considered for v in clips)
+    return Pool(len(clips), hidden, watched, len(clips) - hidden - watched - len(considered), len(considered))
 
 
 def next_batch(ranker: Ranker, session: Session, n: int = 5) -> Batch:
@@ -26,9 +65,18 @@ def next_batch(ranker: Ranker, session: Session, n: int = 5) -> Batch:
         session.last_break_at_minutes = session.minutes_watched
     if status.feed_size is not None:
         n = min(n, status.feed_size - len(session.served))
-    ranked = ranker.rank(session.user, session, ranker.candidates(session.user, session))[:n]
+    decision = decide(ranker, session, n)
+    ranked = decision.ranked[:decision.picked]
     session.served.extend(r.video.pid for r in ranked)
-    return Batch(ranked, status)
+    return Batch(ranked, status, decision)
+
+
+def preview(ranker: Ranker, session: Session, n: int = 5) -> Decision | None:
+    """What the ranker would pick if asked right now. Changes nothing; None once the feed has ended."""
+    status = ranker.policy.status(session)
+    if status.state == "ended":
+        return None
+    return decide(ranker, session, n)
 
 
 def record(ranker: Ranker, session: Session, event: WatchEvent, category: str) -> None:

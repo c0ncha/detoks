@@ -5,6 +5,7 @@ Flow for one feed:
   GET  /sessions/{id}/next?n=5                                    -> items + feed status (ok | break | ended)
   POST /sessions/{id}/events        one per video the user leaves -> feed status
   GET  /sessions/{id}/recap                                       -> end-of-feed summary
+  GET  /sessions/{id}/preview                                     -> what it would pick now (changes nothing)
 Interactive docs at /docs.
 """
 from __future__ import annotations
@@ -19,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from . import clips, config
 from .catalog import Catalog
-from .feed import next_batch, record
+from .feed import Decision, next_batch, preview, record
 from .harm import HARM_LABELS
 from .metrics import session_summary
 from .rankers import FeedStatus, Ranked, make_rankers
@@ -73,9 +74,35 @@ class ItemOut(BaseModel):
     flagged: bool
 
 
+class PoolOut(BaseModel):
+    total: int
+    hidden: int
+    watched: int
+    filtered: int
+    considered: int
+
+
+class CandidateOut(BaseModel):
+    pid: int
+    title: str
+    category: str
+    score: float
+    reasons: dict[str, float]
+    position: int     # 1-based place in the final order
+    score_rank: int   # 1-based place by raw score; differs from position when a rerank moved it
+    picked: bool
+
+
+class DecisionOut(BaseModel):
+    pool: PoolOut
+    shortlist: list[CandidateOut]  # the picks plus the best runner-ups
+    served_before: int
+
+
 class BatchOut(BaseModel):
     items: list[ItemOut]
     status: StatusOut
+    decision: DecisionOut | None = None
 
 
 class UserOut(BaseModel):
@@ -83,6 +110,19 @@ class UserOut(BaseModel):
     display_name: str
     description: str
     parent_controls: bool
+
+
+RUNNER_UPS = 7  # runner-ups shown after the picks in "Behind the scenes"
+
+
+def _decision(d: Decision) -> DecisionOut:
+    top = d.ranked[:d.picked + RUNNER_UPS]
+    return DecisionOut(
+        pool=PoolOut(**vars(d.pool)), served_before=d.served_before,
+        shortlist=[CandidateOut(pid=r.video.pid, title=r.video.title_en or r.video.title_cn, category=r.video.category,
+                                score=round(r.score, 4), reasons=r.reasons, position=i,
+                                score_rank=d.score_rank[r.video.pid], picked=i <= d.picked)
+                   for i, r in enumerate(top, 1)])
 
 
 def _status(s: FeedStatus) -> StatusOut:
@@ -154,7 +194,15 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
     def next_items(session_id: str, request: Request, n: int = 5) -> BatchOut:
         s = get_session(session_id)
         batch = next_batch(rankers[s.ranker], s, n)
-        return BatchOut(items=[item(r, request) for r in batch.items], status=_status(batch.status))
+        return BatchOut(items=[item(r, request) for r in batch.items], status=_status(batch.status),
+                        decision=_decision(batch.decision) if batch.decision else None)
+
+    @app.get("/sessions/{session_id}/preview", response_model=DecisionOut | None)
+    def preview_next(session_id: str, n: int = 5) -> DecisionOut | None:
+        """What the ranker would pick if asked right now, without serving anything. Null once the feed ended."""
+        s = get_session(session_id)
+        d = preview(rankers[s.ranker], s, n)
+        return _decision(d) if d else None
 
     @app.post("/sessions/{session_id}/events", response_model=StatusOut)
     def post_event(session_id: str, body: EventIn) -> StatusOut:

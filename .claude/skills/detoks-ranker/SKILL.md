@@ -18,7 +18,7 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 | `rankers/base.py` | `Ranker` interface, `RankContext`, `Term`, `Ranked`, `FeedPolicy` (`EndlessFeed`, `FiniteDailyFeed`) |
 | `rankers/signals.py` | `session_preference` (affinity + session + taste), `mmr_rerank` |
 | `rankers/baseline.py`, `rankers/detoks.py` | The two rankers |
-| `feed.py` | `next_batch` (policy → candidates → rank → record served) and `record` (event → session + `ranker.learn`) |
+| `feed.py` | `next_batch` (policy → candidates → rank → record served; returns a `Decision`: pool counts, full ranking, raw-score ranks), `preview` (same decision, serves nothing; `GET /sessions/{id}/preview`) and `record` (event → session + `ranker.learn`) |
 | `metrics.py` | `session_summary`, `entropy` (recap + sim) |
 | `api.py` | FastAPI app factory `create_app(catalog, users, clip_dir, clip_url)` |
 | `clips.py` | Where clips play from: local route (default), CDN prefix, or signed R2 links (`DETOKS_CLIPS=r2`) |
@@ -27,6 +27,7 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 
 - `rank(user, session, candidates) -> list[Ranked]` orders; `candidates()` decides eligibility (`playable()` drops blocked topics); `policy.status(session)` decides ok / break / ended. Keep these three separate — a feature belongs to exactly one.
 - `Ranked.reasons`: term → weighted contribution, and **they sum to `score`**. Diagnostics that aren't part of the sum use a `rerank.` prefix. The app's "Why this" and future ablations rely on this.
+- `Decision` is what "Behind the scenes" shows; it's computed in `feed.decide` for every ranker, so a new ranker gets it for free. `score_rank` vs `position` is how the app shows a rerank moving clips; keep `rank()` returning the full ranking, not just the top n.
 - `preferences(user, session)` is the single source of a ranker's topic beliefs: `rank()` uses it and `GET /sessions/{id}/state` shows it live. Don't compute preferences a second way for display.
 - `Session.last_change` is a note derived from the *measured* change in `preferences` (in `feed.record`) or from feedback — never a canned message, so the live strip can't claim an effect that didn't happen.
 - `Ranked.why`: one plain sentence for the viewer from `Ranker.explain`. Be honest about the objective — Baseline says it predicts watch time. The project's argument depends on the demo not misrepresenting either ranker.

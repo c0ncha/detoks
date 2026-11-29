@@ -57,6 +57,9 @@ Each ranker's `learn(learned, event)` updates its own persistent topic weights i
 ### Show what the ranker is doing
 `GET /sessions/{id}/state` returns the ranker's current topic shares (from `Ranker.preferences`), feedback, and `last_change` (set in `feed.record` from the measured change, or by feedback).
 
+### Show how a clip was picked ("Behind the scenes")
+Every `/next` batch carries a `decision`: where each catalog clip stood (`Pool`: hidden, watched, filtered, considered), the picks plus the best runner-ups with their scores, final position and raw-score rank. `GET /sessions/{id}/preview` makes the same decision without serving anything. Both come from `feed.decide`; to show more, add a field to `Decision` (`feed.py`) and `DecisionOut` (`api.py`), mirror it in `lib/api.ts`, and render it in `components/BehindTheScenes.tsx`.
+
 ### Explain a pick to the viewer
 Each ranker's `explain(ctx, ranked)` returns one plain sentence, sent to the app as `why`. Keep it honest about the objective (Baseline says it predicts watch time).
 
