@@ -21,8 +21,12 @@ def session_preference(user: UserProfile, session: Session, root_ids: list[int],
 
     watch_weight:  how much raw watch time this session reinforces a category (Baseline: high).
     active_weight: how much likes/shares/comments reinforce a category (Detoks: high).
+    Skipped clips add no watch time here: a skip is not a vote for its topic (it still counts as time spent).
     """
-    secs = session.seconds_by_category()
+    secs: Counter[int] = Counter()
+    for e in session.events:
+        if not e.skipped:
+            secs[e.root_id] += e.watch_seconds
     total_secs = sum(secs.values()) or 1.0
     active = Counter(e.root_id for e in session.events if e.active)
     total_active = sum(active.values()) or 1
