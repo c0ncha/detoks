@@ -136,8 +136,9 @@ def _user(u: UserProfile) -> UserOut:
 
 # ---- app -----------------------------------------------------------------------------------
 def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | None = None,
-               clip_dir: Path = config.CLIP_DIR, clip_url: clips.ClipUrl | None = None) -> FastAPI:
-    """clip_url: pid -> playable URL (see detoks/clips.py). None = this API streams files from clip_dir."""
+               clip_dir: Path = config.CLIP_DIR, clip_url: clips.ClipUrl | None = None, source: str = "") -> FastAPI:
+    """clip_url: pid -> playable URL (see detoks/clips.py). None = this API streams files from clip_dir.
+    source: shown by /health so you can see which catalog and clip source a running server uses."""
     catalog = catalog or Catalog.load()
     users = {**load_dataset_users(), **PERSONAS} if users is None else users
     rankers = make_rankers(catalog)
@@ -162,7 +163,8 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
 
     @app.get("/health")
     def health() -> dict:
-        return {"ok": True, "videos": len(catalog), "classified": sum(bool(v.harm) for v in catalog.videos)}
+        return {"ok": True, "videos": len(catalog), "classified": sum(bool(v.harm) for v in catalog.videos),
+                "source": source}
 
     @app.get("/rankers")
     def list_rankers() -> list[dict]:
@@ -269,6 +271,7 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
 def __getattr__(name: str):
     # Lazy so importing detoks.api (e.g. in tests) doesn't require the processed dataset.
     if name == "app":
-        globals()["app"] = create_app(clip_url=clips.from_env(config.CLIP_BASE_URL))
+        globals()["app"] = create_app(clip_url=clips.from_env(config.CLIP_BASE_URL, config.CLIPS),
+                                      source=f"{config.DATA_DIR.name} (clips: {config.CLIPS})")
         return globals()["app"]
     raise AttributeError(name)

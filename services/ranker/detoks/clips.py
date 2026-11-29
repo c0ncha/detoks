@@ -4,7 +4,8 @@
   prefix           DETOKS_CLIP_BASE_URL + "/<pid>.mp4" (a public CDN; not for the unlicensed dataset)
   r2               short-lived signed links into the private bucket that data/fetch_subset.py fills
 
-Pick with DETOKS_CLIPS=local|prefix|r2 (prefix is implied when DETOKS_CLIP_BASE_URL is set).
+Chosen by config.choose_catalog (r2 for the cloud subset, else local); DETOKS_CLIPS=local|prefix|r2 overrides.
+prefix is implied when DETOKS_CLIP_BASE_URL is set.
 """
 from __future__ import annotations
 
@@ -31,9 +32,10 @@ class R2Clips:
                                               ExpiresIn=self.expires_s)
 
 
-def from_env(base_url: str = "") -> ClipUrl | None:
-    """The configured clip source, or None for clips served by this API."""
-    mode = os.environ.get("DETOKS_CLIPS") or ("prefix" if base_url else "local")
+def from_env(base_url: str = "", mode: str = "local") -> ClipUrl | None:
+    """The clip source for `mode`, or None for clips served by this API."""
+    if mode == "local" and base_url:
+        mode = "prefix"
     if mode == "local":
         return None
     if mode == "prefix":

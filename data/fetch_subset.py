@@ -12,7 +12,7 @@ Bucket layout (Cloudflare R2, private; the dataset has no license, so never make
 
 Usage:
   python data/fetch_subset.py sync [--limit 20]          # needs R2_* env vars (see .env.example)
-  python data/fetch_subset.py pull meta data/raw/subset  # bucket prefix -> local dir
+  python data/fetch_subset.py pull meta data/raw/subset  # bucket prefix -> local dir (add --overwrite to refresh)
 """
 from __future__ import annotations
 
@@ -185,6 +185,7 @@ def main() -> None:
     p = sub.add_parser("pull", help="bucket prefix -> local dir (skips files you already have)")
     p.add_argument("prefix")
     p.add_argument("dest", type=Path)
+    p.add_argument("--overwrite", action="store_true", help="replace local files (for processed/, which the job rebuilds)")
     u = sub.add_parser("push", help="local dir -> bucket prefix")
     u.add_argument("src", type=Path)
     u.add_argument("prefix")
@@ -205,7 +206,7 @@ def main() -> None:
         prefix = args.prefix.rstrip("/") + "/"
         for key in sorted(bucket.keys(prefix)):
             dest = args.dest / key[len(prefix):]
-            if not dest.exists():
+            if args.overwrite or not dest.exists():
                 bucket.download(key, dest)
         print(f"pulled {prefix} -> {args.dest}")
     elif args.cmd == "push":
