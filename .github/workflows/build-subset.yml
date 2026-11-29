@@ -3,7 +3,7 @@
 # a laptop: teammates run `make subset-pull` (a few MB) and stream clips through signed links.
 #
 # Run it from the Actions tab ("build-subset" -> Run workflow). Re-running is safe and resumes:
-# clips already in the bucket are skipped. Try a limit of 20 first.
+# clips already in the bucket are skipped. Try a limit of 20 first, then "all".
 #
 # Needs repository secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET.
 # The dataset has no license: never add an upload-artifact step here (artifacts on a public repo are
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       limit:
-        description: "Copy at most N new clips (leave blank for all). Use 20 for a trial run."
+        description: 'Copy at most N new clips, or "all". Start with 20 for a trial run.'
         required: false
         default: "20"
 
@@ -39,7 +39,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Copy clips, features and English text to the bucket
-        run: python data/fetch_subset.py sync ${LIMIT:+--limit "$LIMIT"}
+        run: |
+          if [ "$LIMIT" = "all" ]; then python data/fetch_subset.py sync
+          else python data/fetch_subset.py sync --limit "$LIMIT"; fi
 
       - name: Fetch the interaction log (153 MB)
         run: |
