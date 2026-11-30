@@ -97,18 +97,18 @@ The goal: anyone can open the app, choose or design an algorithm, and see their 
 
 - [x] Phones and a laptop demo; harm detection is nice to have (Nathan).
 - [x] **Never use the GCP education billing account** (Nathan).
-- [ ] **Keep each viewer's algorithm on their device (proposed).** The browser holds the profile and recent session and sends them with each request, so the API stores nothing. Visitors are isolated with no database, and the viewer owns a profile they can take with them (docs/background.md: users return to harmful platforms partly because their data can't move). *Alternative:* server sessions on one always-on instance.
-- [ ] **Host both apps on Vercel (proposed)**, which needs the decision above. *Alternative:* Cloud Run, which needs a non-education billing account. A passcode protects the app because the dataset has no license.
-- [ ] **Label the 622 clips with an LLM from their text (proposed)**: title, tags and transcript → English caption, subtopic, keywords, harm labels. Derived labels stay in private storage, not this repo.
+- [x] **Keep each viewer's algorithm on their device** (Nathan). The browser holds the profile and recent session and sends them with each request, so the API stores nothing. Visitors are isolated with no database, and the viewer owns a profile they can take with them (docs/background.md: users return to harmful platforms partly because their data can't move). Considered: server sessions on one always-on instance. Trade-off: a profile doesn't follow you between devices.
+- [x] **Host both apps on Vercel, without GCP if possible** (Nathan). Considered: Cloud Run, which needs a non-education billing account. A passcode protects the app because the dataset has no license.
+- [x] **Label the 622 clips with an LLM from their text** (Nathan): title, tags and transcript → English caption, subtopic, keywords, harm labels, and whether friends could do it together. Derived labels stay in private storage, not this repo.
 - [ ] **Replace the per-session topic limit (proposed)** with one that applies over a short window and loosens for topics the viewer turned up.
-- [ ] **Topic choices apply to both rankers; sliders and rules are Detoks only (proposed).** A typical feed offers no such controls, and the comparison stays about objectives.
+- [x] **Everything in Your algorithm (bubbles, sliders, rules, bans) affects Detoks only** (Nathan). The typical feed is what TikTok would show you, and it has no such controls. This replaces the earlier rule that both rankers honor viewer feedback, so describe the side by side as *a feed you can steer vs. one you can't*, not as objectives alone.
 
 ### Build order
 
 | PR | Work | Depends on |
 |---|---|---|
-| 1 | Instant re-rank: give back clips not yet reached and pick again; new topic limit | |
-| 2 | Viewer state on the device; landing page and algorithm presets | 1 |
+| 1 | Viewer state on the device, which also gives instant re-rank: the app sends only the clips you've reached, so the rest are picked again. New topic limit | |
+| 2 | Landing page and algorithm presets | 1 |
 | 3 | Deploy with a passcode | 2 |
 | 4 | Clip labels: captions, subtopics, keywords, harms | |
 | 5 | Your algorithm: bubbles, sliders, rules, Up next, ban, reset | 1, 2 (rules are better after 4) |
@@ -116,7 +116,13 @@ The goal: anyone can open the app, choose or design an algorithm, and see their 
 | 7 | Linked side by side | 1, 2 |
 | 8 | Visual design pass with Nathan, phone testing, rehearsal | all |
 
-Cut for now: Postgres, friends and challenges, the parent settings screen, the simulation dashboard. What a real platform could do beyond this is in [docs/at-scale.md](docs/at-scale.md).
+After the baseline works and looks good (Nathan, 2026-11-30):
+
+- **Share a challenge with a friend**, offered only on clips that suit it (several people, a dance challenge). The `do_together` clip label is the first attempt at finding those.
+- **Your boundaries**: daily time, and how long until a required break. Proposed rules: the viewer sets them; tightening applies at once and loosening applies tomorrow; a limit lands between clips, never mid-clip; the break's length is chosen up front, and the screen says when it ends. This departs from docs/design.md ("swipe to keep watching"), because the viewer chose the limit in advance.
+- **Accountability partner**: loosening a limit needs a code from a friend or loved one who has the app. Proposed rules: the two phones pair by QR code and share a secret, so the partner's app can show a short-lived code with no server; the partner can approve a change but never sees what you watch and can't set your limits; you can remove a partner after a one-day wait, so nobody is locked in. Limit of a web demo: clearing browser data clears the boundary.
+
+Cut for now: Postgres, the parent settings screen, the simulation dashboard. What a real platform could do beyond this is in [docs/at-scale.md](docs/at-scale.md).
 
 ## Architecture (proposed)
 
