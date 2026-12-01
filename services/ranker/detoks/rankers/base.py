@@ -101,6 +101,7 @@ class FiniteDailyFeed(FeedPolicy):
 class Ranker(ABC):
     name: str = ""
     description: str = ""
+    steerable: bool = True  # False: the viewer's feedback, mix and rules do nothing (a typical feed offers none)
 
     def __init__(self, catalog: Catalog, policy: FeedPolicy):
         self.catalog = catalog

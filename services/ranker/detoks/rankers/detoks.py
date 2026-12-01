@@ -11,6 +11,7 @@ To add a feature, write a function and append it to the matching list in __init_
 """
 from __future__ import annotations
 
+import math
 from collections import Counter
 from typing import Callable
 
@@ -63,8 +64,10 @@ class DetoksRanker(Ranker):
 
     # Rerank knobs
     MMR_LAMBDA = 0.6          # 1.0 = pure score, 0.0 = pure novelty
-    TOPIC_CAP = 3             # max videos per root category per session
-    RECENT_WINDOW = 5         # served videos the MMR step compares against
+    TOPIC_CAP = 2             # max clips per topic in any CAP_WINDOW in a row ...
+    CAP_WINDOW = 5            # ... raised for a topic the viewer set to a larger share (topic_cap)
+    RECENT_WINDOW = 9         # shown clips the rerank looks back at
+    CALIBRATION = 0.5         # how strongly the feed follows the believed topic mix (target_mix)
     # Preference knobs: shares/comments/likes reinforce a topic; passive watch time barely does.
     WATCH_WEIGHT = 0.2
     ACTIVE_WEIGHT = 1.0
@@ -95,13 +98,28 @@ class DetoksRanker(Ranker):
         pref = self.preferences(user, session)
         ctx = RankContext(user, session, self.catalog, pref, {"quality_pct": self._quality_pct})
         scored = sorted((self.score_terms(self.terms, ctx, v) for v in candidates), key=lambda r: -r.score)
-        served_counts = Counter(self.catalog.get(p).root_id for p in session.served if p in self.catalog)
         ranked = mmr_rerank(scored, self.catalog, lam=self.MMR_LAMBDA,
                             recent_pids=session.served[-self.RECENT_WINDOW:],
-                            per_category_cap=self.TOPIC_CAP, category_counts=served_counts)
+                            cap=lambda c: self.topic_cap(session, c), window=self.CAP_WINDOW,
+                            target=self.target_mix(session, pref, candidates), target_weight=self.CALIBRATION)
         for r in ranked:
             r.why = self.explain(ctx, r)
         return ranked
+
+    def topic_cap(self, session: Session, root_id: int) -> int:
+        """The variety limit yields to the viewer: a topic they set to 60% of their mix may fill 3 of 5."""
+        wanted = (session.taste.mix or {}).get(root_id, 0.0)
+        return max(self.TOPIC_CAP, math.ceil(wanted * self.CAP_WINDOW))
+
+    def target_mix(self, session: Session, pref: dict[int, float], candidates: list[Video]) -> dict[int, float]:
+        """The share of the feed each topic should get, so what the app shows as your mix is what you're served.
+        Watching a topic on autopilot halves its share at most, unless the viewer set the mix by hand."""
+        def autopilot(c: int) -> float:
+            return 0.0 if session.taste.mix else min(1.0, session.passive_streak(c) / 3)
+
+        want = {c: pref.get(c, 0.0) * (1 - 0.5 * autopilot(c)) for c in {v.root_id for v in candidates}}
+        total = sum(want.values())
+        return {c: w / total for c, w in want.items()} if total > 0 else {}
 
     def learn(self, learned: Counter[int], event: WatchEvent) -> None:
         learned[event.root_id] += sum(r for action, r in self.ACTION_LEARNING_RATES.items() if getattr(event, action))

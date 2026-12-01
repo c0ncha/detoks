@@ -1,4 +1,4 @@
-"""Baseline: stands in for current platforms. Maximizes predicted watch time in an endless feed.
+"""Baseline ("typical feed"): stands in for current platforms. Maximizes predicted watch time in an endless feed.
 
 Watch time this session feeds straight back into preference (the reinforcement loop we critique),
 and there is no diversity, harm handling or stopping point.
@@ -25,6 +25,7 @@ def predicted_watch_seconds(ctx: RankContext, v: Video) -> float:
 class BaselineRanker(Ranker):
     name = "baseline"
     description = "Maximize predicted watch time; endless feed."
+    steerable = False  # it stands in for feeds that learn from you but that you can't edit
 
     def __init__(self, catalog: Catalog):
         super().__init__(catalog, EndlessFeed())

@@ -21,6 +21,11 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 - Area skills in `.claude/skills/` (`detoks-ranker`, `detoks-web`, `detoks-sim`, `detoks-data`, `detoks-quality`), so a session loads only the docs for its area.
 
 ### Changed
+- **The viewer's profile lives on their device and the API stores nothing.** `POST /feed` and `POST /recap` take the whole profile and replace every `/sessions` and `/users` endpoint. Visitors who pick the same persona no longer affect each other.
+- **Edits show on the next swipe.** After each like, send or edit the app re-picks everything past the clip on screen; after watching or skipping, everything past the next clip. Likes count when tapped, not when you swipe away.
+- Detoks serves the topic mix it shows (calibration), and its topic limit is 2 of any 5 in a row instead of 3 per session. One like or one clip no longer swings either ranker's profile on its own.
+- Feedback ("Not for me") steers Detoks only; the typical feed no longer offers it.
+- e2e tests run in parallel again (each is a fresh visitor): about 16 s instead of 35 s.
 - e2e tests start with fresh viewers (`e2e/fixtures.ts` resets each persona's taste) and run one at a time. Viewer state now persists across sessions, so tests depended on which ran before them, and the skip fix's ranking changes exposed it. The suite takes about 35 s instead of 14 s.
 - The team phase starts: the bootstrap note is gone from CLAUDE.md, so changes land through pull requests. README rewritten for teammates (what works, two ways to run it, how to contribute).
 - `make ranker-subset` is replaced by the automatic choice above; `fetch_subset.py pull --overwrite` (used by `make subset-pull`) refreshes the catalog after the cloud job rebuilds it.

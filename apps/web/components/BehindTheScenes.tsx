@@ -5,8 +5,8 @@ import type { Candidate, Decision, FeedItem, RankerName } from "@/lib/api";
 interface Props {
   ranker: RankerName;
   item?: FeedItem;               // the clip on screen (none on break/end cards)
-  decision?: Decision;           // how that clip's batch was chosen
-  preview: Decision | null;      // what the ranker would pick right now
+  decision?: Decision;           // how that clip was chosen
+  upNext: Decision | null;       // the latest answer: what comes next unless the viewer changes something
   hiddenTopics: string[];
   onClose: () => void;
 }
@@ -19,10 +19,10 @@ const fmtScore = (ranker: RankerName, s: number) => (ranker === "baseline" ? `${
 
 /**
  * "Behind the scenes": what the ranker considered and why it picked the clip on screen. Beside the phone on wide
- * screens, a full-screen sheet on phones. Reads only what the API returns: each batch's Decision (from /next)
- * and a live preview (/preview) that Feed refreshes after anything that can change the ranking.
+ * screens, a full-screen sheet on phones. Reads only what the API returns: the Decision behind each clip, and the
+ * latest one, which Feed asks for again after anything that can change the ranking.
  */
-export default function BehindTheScenes({ ranker, item, decision, preview, hiddenTopics, onClose }: Props) {
+export default function BehindTheScenes({ ranker, item, decision, upNext, hiddenTopics, onClose }: Props) {
   const here = item && decision?.shortlist.find((c) => c.pid === item.pid);
   const batchSize = decision?.shortlist.filter((c) => c.picked).length ?? 0;
   return (
@@ -45,7 +45,7 @@ export default function BehindTheScenes({ ranker, item, decision, preview, hidde
           <p className="mt-2 text-sm text-mist">
             {batchSize > 1 ? `Chosen together with ${batchSize - 1} other ${batchSize === 2 ? "clip" : "clips"}` : "Chosen"}
             {decision.served_before === 0 ? " at the start of the feed" : ` after you\u2019d seen ${decision.served_before}`}.
-            {" "}What you do now shapes the next batch, not this one.
+            {" "}A like or an edit re-picks everything after this clip; watching, everything after the next one.
           </p>
           <Shortlist ranker={ranker} decision={decision} currentPid={item!.pid} />
         </>
@@ -54,11 +54,11 @@ export default function BehindTheScenes({ ranker, item, decision, preview, hidde
       )}
 
       <h3 className={`${label} mt-8`}>If it picked now</h3>
-      {preview ? (
+      {upNext ? (
         <>
-          <Funnel pool={preview.pool} hiddenTopics={hiddenTopics} ranker={ranker} />
+          <Funnel pool={upNext.pool} hiddenTopics={hiddenTopics} ranker={ranker} />
           <ol aria-label="If it picked now" className="mt-3 divide-y divide-paper/10 border-y border-paper/10">
-            {preview.shortlist.slice(0, UP_NEXT).map((c) => (
+            {upNext.shortlist.slice(0, UP_NEXT).map((c) => (
               <li key={c.pid} className="grid grid-cols-[1.5rem_1fr_auto] items-baseline gap-x-3 py-2">
                 <span className="font-mono text-xs tabular-nums text-mist">{c.position}</span>
                 <span className="min-w-0"><span className="block truncate text-sm">{c.title}</span>

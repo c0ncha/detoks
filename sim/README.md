@@ -26,6 +26,8 @@ Writes `sim/out/results.json` (gitignored): overall and per-day means per ranker
 - **New behavior assumption**: change `SimUser` and document it in the module docstring.
 - **New ranker or ablation**: register it in `detoks/rankers/__init__.py`; the simulation runs every registered ranker.
 
+> **Out of date:** the rankers changed on 2026-11-30 (windowed topic cap, calibration, damped session signals). Re-run before using any number below.
+
 ## First run (2026-11-24): what it does and doesn't show
 
 53 users (3 personas + 50 dataset users with ≥20 interactions) × 14 days, seed 0, 78-clip sample catalog:

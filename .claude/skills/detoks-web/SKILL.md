@@ -12,11 +12,12 @@ Next.js **16** (App Router, Tailwind 4, React 19). It differs from older Next ve
 | File | Holds |
 |---|---|
 | `lib/api.ts` | Typed client. **Mirror** pydantic models in `services/ranker/detoks/api.py` when either changes. `rankerUrl()` uses the page's host so phones on the LAN work |
-| `components/Feed.tsx` | One ranker session: paging, rows (`video` / `break` / `end`), progress, event posting. New in-feed card types go in the `Row` union |
+| `lib/viewer.ts` | The viewer's profile in localStorage: steering, plus one event log and history per ranker. Mirrors `DeviceIn` in `services/ranker/detoks/device.py` |
+| `components/Feed.tsx` | One feed for one ranker: rows (`video` / `break` / `end`), progress, the event log. `replan(0\|1)` asks the API again and replaces every card the viewer hasn't reached; call it after anything that can change the ranking. New in-feed card types go in the `Row` union and `merge()` |
 | `components/VideoCard.tsx` | One clip: playback, watch-time measurement, rail (Like, Send to a friend, Why this), double-tap like, Why sheet |
-| `components/NotForMeSheet.tsx` | Feedback sheet (less / none + Undo); `Feed.onFeedback` posts it and drops loaded cards of a blocked topic |
-| `components/YourFeed.tsx` | Live strip + panel from `GET /state`. `Feed.refreshState()` re-reads it after events, feedback and reset — call it after anything new that can change ranker beliefs. Topic colors go by rank (top 5), never by id, so the strip has no duplicates |
-| `components/BehindTheScenes.tsx` | Toggleable panel (beside the phone at `lg`, full-screen sheet on phones): how the on-screen clip's batch was chosen (each video row keeps its batch's `decision`) and a live "If it picked now" preview that `refreshState` re-fetches only while the panel is open. `Feed`'s `behindScenes` prop: undefined = no slot (compare mode), boolean = slot shown/hidden |
+| `components/NotForMeSheet.tsx` | Feedback sheet (less / none + Undo). Detoks only: the typical feed can't be steered |
+| `components/YourFeed.tsx` | Live strip + panel from the `state` in each answer. Topic colors go by rank (top 5), never by id, so the strip has no duplicates |
+| `components/BehindTheScenes.tsx` | Toggleable panel (beside the phone at `lg`, full-screen sheet on phones): how the on-screen clip was picked (each row keeps its `decision`) and "If it picked now" (the latest answer). `Feed`'s `behindScenes` prop: undefined = no slot (compare mode), boolean = slot shown/hidden |
 | `lib/roadmap.ts` + `components/Roadmap.tsx` | Home-page "Still to build" checklist. Delete an item when it ships; keep it ~10 items and in step with PLAN.md |
 | `components/HorizonProgress.tsx` | "Today's N" progress (finite feeds only) |
 | `components/icons/` | Our own line icons — don't import another app's icons |
@@ -24,8 +25,9 @@ Next.js **16** (App Router, Tailwind 4, React 19). It differs from older Next ve
 
 ## Rules that keep it correct
 
-- **Watch time** is measured in `VideoCard` from `timeupdate` deltas (loops count, seeks don't) and posted once per leave. Events under 0.3 s with no action are dropped — that's React StrictMode's dev double-effect.
-- **Order of effects matters**: the end card fetches the recap only when it is on screen and after `pendingEvents` settle; React runs all effect cleanups (which post leave events) before new effects. Don't fetch summary data earlier.
+- **Watch time** is measured in `VideoCard` from `timeupdate` deltas (loops and return visits count, seeks don't). The log has one entry per card, replaced by each report: on a like or send at once, and on leaving. Views under 0.3 s with no action are dropped (React StrictMode's dev double-effect).
+- **Late answers are dropped** (`asked` in `Feed`): every swipe and action asks again, and applying an old answer would replace the clip the viewer is on. `merge()` keeps unchanged cards' identity so their video doesn't reload.
+- **Order of effects matters**: the end card asks for the recap only when it is on screen. React runs all effect cleanups (which log the last card's watch event) before new effects, so the recap covers every clip.
 - **Lint `react-hooks/set-state-in-effect`**: don't call state-setting functions synchronously in effects. Trigger loads from callbacks (session `.then`, IntersectionObserver) and reset state by remounting with `key`.
 - **Design tokens** are Tailwind theme colors in `app/globals.css` (`bg-ink`, `text-paper`, `text-sage`, `text-ember`, …). No raw `white/…`, `sky-…`, `emerald-…`. Direction, palette and "don't copy" list: `docs/design.md`. Serif (`font-serif`, Fraunces) for reflective moments and big numbers; Inter for chrome.
 - **Editorial, not dashboard** (see docs/design.md → References): lead data views with a finding sentence, mono small-caps labels, hairline-ruled lists instead of card stacks, serif numbers.
@@ -34,7 +36,7 @@ Next.js **16** (App Router, Tailwind 4, React 19). It differs from older Next ve
 ## Tests (Playwright, `apps/web/e2e/`)
 
 - `make e2e` starts the real ranker on a generated fixture (`e2e/fixture/make_fixture.py`, ffmpeg) at :8100 and `next dev` at :3100 with its own build dir, so it runs beside your dev servers. Debug with `npx playwright test --ui`.
-- **Import `test` and `expect` from `./fixtures`**, not `@playwright/test`: it resets every persona's history, feedback and learning before each test, because the API keeps them across sessions. The suite runs one test at a time for the same reason.
+- **Import `test` and `expect` from `./fixtures`**, not `@playwright/test`. Each test is a new visitor with an empty profile (fresh browser storage), so tests run in parallel.
 - Test what the viewer sees: roles, accessible names, text, a playing `<video>`. Helpers in `e2e/helpers.ts` (`expectClipPlaying`, `swipeToNext`, `playingCard`). `swipeToNext` scrolls over the playing card (works when the phone column is centred) and waits for the swipe to land — never assert right after a wheel event. For a laptop layout, `test.use({ viewport, isMobile: false, hasTouch: false })` inside a `describe` (not a whole device preset; that forces a new worker).
 - Give new controls an accessible name (`aria-label`) and state (`aria-pressed`) — that is both accessibility and the test hook. Buttons with a visible detail line get `aria-label` = the label and `aria-describedby` = the detail, or their accessible names run together. Labels that carry data use a `Name: value` form (the topic chip is `aria-label="Topic: Food"`) so tests can read the value.
 - Tests can't judge looks. After a visual change, screenshot the real app (real clips at `localhost:3000` with `make ranker` + `make web`) and look at it.

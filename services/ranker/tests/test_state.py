@@ -1,8 +1,9 @@
-"""GET /sessions/{id}/state: what the ranker currently believes, for the live 'Your feed' strip."""
+"""The `state` in each answer: what the ranker currently believes, for the live 'Your feed' strip."""
 import pytest
 from fastapi.testclient import TestClient
 
 from detoks.api import create_app
+from device import Device
 
 
 @pytest.fixture
@@ -11,19 +12,14 @@ def c(catalog, gamer):
 
 
 def open_feed(c, ranker):
-    sid = c.post("/sessions", json={"user_id": "gamer", "ranker": ranker}).json()["session_id"]
-    items = c.get(f"/sessions/{sid}/next", params={"n": 12}).json()["items"]  # Baseline serves a gamer 10 Gaming first
-    return sid, next(i for i in items if i["category"] != "Gaming")
-
-
-def share(state, category):
-    return next((t["share"] for t in state["topics"] if t["category"] == category), 0.0)
+    d = Device(c, "gamer", ranker)
+    return d, next(i for i in d.items(12) if i["category"] != "Gaming")  # Baseline serves a gamer 10 Gaming first
 
 
 @pytest.mark.parametrize("ranker", ["baseline", "detoks"])
 def test_state_shows_topic_shares_strongest_first(c, ranker):
-    sid, _ = open_feed(c, ranker)
-    state = c.get(f"/sessions/{sid}/state").json()
+    d, _ = open_feed(c, ranker)
+    state = d.state()
     shares = [t["share"] for t in state["topics"]]
     assert state["topics"][0]["category"] == "Gaming"
     assert shares == sorted(shares, reverse=True)
@@ -32,24 +28,23 @@ def test_state_shows_topic_shares_strongest_first(c, ranker):
 
 
 def test_liking_in_detoks_raises_that_topic_and_says_so(c):
-    sid, other = open_feed(c, "detoks")
-    before = share(c.get(f"/sessions/{sid}/state").json(), other["category"])
-    c.post(f"/sessions/{sid}/events", json={"pid": other["pid"], "watch_seconds": 5, "liked": True})
-    state = c.get(f"/sessions/{sid}/state").json()
-    assert share(state, other["category"]) > before
-    assert state["last_change"] == f"Liked {other['category']} → more {other['category']}"
+    d, other = open_feed(c, "detoks")
+    before = d.share(other["category"])
+    d.watch(other, .2, liked=True)
+    assert d.share(other["category"]) > before
+    assert d.state()["last_change"] == f"Liked {other['category']} → more {other['category']}"
 
 
 def test_watching_in_baseline_raises_that_topic_and_says_so(c):
-    sid, other = open_feed(c, "baseline")
-    c.post(f"/sessions/{sid}/events", json={"pid": other["pid"], "watch_seconds": other["duration"]})
-    assert c.get(f"/sessions/{sid}/state").json()["last_change"] == f"Watched {other['category']} → more {other['category']}"
+    d, other = open_feed(c, "baseline")
+    d.watch(other)
+    assert d.state()["last_change"] == f"Watched {other['category']} → more {other['category']}"
 
 
 def test_no_videos_like_this_drops_the_topic_from_the_mix(c):
-    sid, other = open_feed(c, "detoks")
-    c.post(f"/sessions/{sid}/feedback", json={"pid": other["pid"], "kind": "none"})
-    state = c.get(f"/sessions/{sid}/state").json()
-    assert share(state, other["category"]) == 0.0
+    d, other = open_feed(c, "detoks")
+    d.steer(other, "none")
+    state = d.state()
+    assert d.share(other["category"]) == 0.0
     assert other["category"] in state["blocked"]
     assert state["last_change"] == f"No more {other['category']}"

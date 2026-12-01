@@ -54,7 +54,6 @@ def test_detoks_is_more_diverse_than_baseline(catalog, gamer):
         watch_all(s, next_batch(ranker, s, 10))
         cats[cls.name] = Counter(catalog.get(p).root_id for p in s.served)
     assert entropy(cats["detoks"]) > entropy(cats["baseline"])
-    assert max(cats["detoks"].values()) <= DetoksRanker.TOPIC_CAP
 
 
 def test_detoks_parent_controls_filter_blocked_labels(catalog, kid):

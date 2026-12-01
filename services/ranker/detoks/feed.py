@@ -1,9 +1,9 @@
 """Serving a feed: ask the policy whether to continue, rank candidates, record what was served.
 
-The API and the simulation both go through next_batch(), so they exercise the same code path.
+The API calls plan() (pure) and the simulation next_batch() (plan + mark as served), so both run the same ranking.
 record() is the one place a watch event enters a session and teaches the ranker (Taste.learned).
 Every batch carries a Decision (what was considered, filtered and picked) for the app's
-"Behind the scenes" view; preview() makes the same decision without serving anything.
+"Behind the scenes" view.
 """
 from __future__ import annotations
 
@@ -56,37 +56,44 @@ def _pool(ranker: Ranker, session: Session, candidates: list) -> Pool:
     return Pool(len(clips), hidden, watched, len(clips) - hidden - watched - len(considered), len(considered))
 
 
-def next_batch(ranker: Ranker, session: Session, n: int = 5) -> Batch:
+def plan(ranker: Ranker, session: Session, n: int = 5) -> Batch:
+    """What comes next. Changes nothing, so the app can ask again after every action."""
     status = ranker.policy.status(session)
     if status.state == "ended":
         return Batch([], status)
-    if status.state == "break":
-        session.breaks_shown += 1
-        session.last_break_at_minutes = session.minutes_watched
     if status.feed_size is not None:
         n = min(n, status.feed_size - len(session.served))
     decision = decide(ranker, session, n)
-    ranked = decision.ranked[:decision.picked]
-    session.served.extend(r.video.pid for r in ranked)
-    session.taste.remember_shown(ranker.name, [r.video.pid for r in ranked])
-    return Batch(ranked, status, decision)
+    return Batch(decision.ranked[:decision.picked], status, decision)
 
 
-def preview(ranker: Ranker, session: Session, n: int = 5) -> Decision | None:
-    """What the ranker would pick if asked right now. Changes nothing; None once the feed has ended."""
-    status = ranker.policy.status(session)
-    if status.state == "ended":
-        return None
-    return decide(ranker, session, n)
+def next_batch(ranker: Ranker, session: Session, n: int = 5) -> Batch:
+    """plan(), then mark it all as served (the simulation's viewers reach every clip)."""
+    batch = plan(ranker, session, n)
+    if batch.status.state == "break":
+        session.breaks_shown += 1
+        session.last_break_at_minutes = session.minutes_watched
+    session.served.extend(r.video.pid for r in batch.items)
+    session.taste.remember_shown(ranker.name, [r.video.pid for r in batch.items])
+    return batch
 
 
-def record(ranker: Ranker, session: Session, event: WatchEvent, category: str) -> None:
-    """Add a watch event, let the ranker learn from it, and note how its belief about the topic moved."""
+def record(ranker: Ranker, session: Session, event: WatchEvent, category: str, measure: bool = True) -> None:
+    """Add a watch event, let the ranker learn from it, and (measure) note how its belief about the topic moved."""
+    if not measure:
+        session.record(event)
+        _learn(ranker, session, event)
+        return
     before = ranker.preferences(session.user, session).get(event.root_id, 0.0)
     session.record(event)
-    ranker.learn(session.taste.learned_for(ranker.name), event)
+    _learn(ranker, session, event)
     after = ranker.preferences(session.user, session).get(event.root_id, 0.0)
     session.last_change = change_note(event, category, after - before)
+
+
+def _learn(ranker: Ranker, session: Session, event: WatchEvent) -> None:
+    if len(session.events) > session.taught_from:  # earlier events are already part of the viewer's own mix
+        ranker.learn(session.taste.learned_for(ranker.name), event)
 
 
 def change_note(event: WatchEvent, category: str, delta: float) -> str:
