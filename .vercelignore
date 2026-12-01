@@ -5,6 +5,7 @@
 !/services
 !/vercel.json
 apps/web/e2e
+apps/web/playwright.config.ts
 apps/web/test-results
 apps/web/playwright-report
 apps/web/.next*
