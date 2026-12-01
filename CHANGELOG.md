@@ -5,6 +5,12 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 ## Unreleased
 
 ### Added
+- **Choose your algorithm**: a new first screen with five personalities to tap (Design your own, Typical feed, Bob, Katie's kid, George). Each plays a clip from its own feed and opens straight into scrolling. It replaces the form-style picker and the "Still to build" list. The picker's daily limit field is gone for now; `?cap=` still works.
+- **Your algorithm**: the pencil beside the progress line opens an editor with draggable topic bubbles (resize, ban), variety and learn-from sliders, word rules that count what they hide as you type, an Up next row that reshuffles live, banned topics and Reset. The typical feed's pencil is locked and says why.
+- The strip shows time watched. "Behind the scenes" is laptop-only, so on phones explanations appear only behind the i.
+- Engine for **Your algorithm** (Detoks only): variety and "learn from" sliders, word rules (`detoks/rules.py`, `GET /rules/matches`), a "You" starting point with every topic equal, time watched per topic in `state`, and "You turned up Food." in Why this.
+- Clip labels: when `clip_labels.json` is present the catalog uses its English captions, subtopics, keywords, harms and `do_together` score. They are unaudited LLM labels made from each clip's text, never the video, and are not a classifier result.
+- The typical feed (Baseline) tries a topic it has shown you least one clip in five, and says so ("Testing whether you'll watch Cars."). Without it a new viewer saw one topic forever. Skips stay neutral.
 - `make ranker` connects to the cloud bucket on its own: with R2 keys in `.env` and `make subset-pull` done, it serves the 622-clip catalog and streams clips through signed links; otherwise the local sample (`detoks/config.py:choose_catalog`). `make ranker-sample` forces the sample, and `/health` reports which catalog is in use. The API reads `.env` (shell variables win).
 - English captions for clips without an English title: the opening sentence of the English speech transcript (`Video.caption`, at most 80 characters). Upstream's full set has only Chinese titles.
 - No repeats across feeds: each ranker remembers what it showed each viewer (`Taste.history`), so a new feed starts with clips they haven't seen. Once they've seen everything, the half they saw longest ago comes back. "Reset what it learned" clears it too. A Refresh button in the feed header starts a new feed.

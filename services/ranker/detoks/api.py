@@ -20,6 +20,7 @@ from .device import DeviceIn, build_session
 from .feed import Decision, plan
 from .harm import HARM_LABELS
 from .metrics import session_summary
+from .rules import MAX_WORDS, matching
 from .rankers import FeedStatus, Ranked, make_rankers
 from .session import Session
 from .taste import FEEDBACK_MESSAGES
@@ -80,6 +81,17 @@ class TopicOut(BaseModel):
     root_id: int
     category: str
     share: float
+    watched_seconds: float  # in this feed and earlier ones
+
+
+class BannedOut(BaseModel):
+    root_id: int
+    category: str
+
+
+class RuleOut(BaseModel):
+    words: str
+    hides: int
 
 
 class StateOut(BaseModel):
@@ -88,6 +100,8 @@ class StateOut(BaseModel):
     topics: list[TopicOut]  # strongest first; shares sum to 1
     less: list[str]
     blocked: list[str]
+    banned: list[BannedOut]  # `blocked` with ids, so the editor can undo one
+    rules: list[RuleOut]
     last_change: str        # measured, e.g. "Liked Food → more Food"
 
 
@@ -148,15 +162,20 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
             raise HTTPException(404, f"unknown user {body.user_id}")
         return build_session(body, users[body.user_id], rankers[body.ranker])
 
-    def state(s: Session) -> StateOut:
+    def state(s: Session, rules: list[str]) -> StateOut:
         prefs = {c: p for c, p in rankers[s.ranker].preferences(s.user, s).items() if c not in s.taste.blocked}
         total = sum(prefs.values()) or 1.0
         name = catalog.category_names
-        topics = sorted((TopicOut(root_id=c, category=name.get(c, f"Category {c}"), share=round(p / total, 4))
+        watched = s.past_seconds + s.seconds_by_category()
+        topics = sorted((TopicOut(root_id=c, category=name.get(c, f"Category {c}"), share=round(p / total, 4),
+                                  watched_seconds=round(watched[c], 1))
                          for c, p in prefs.items()), key=lambda t: -t.share)
         return StateOut(ranker=s.ranker, topics=topics,
                         less=sorted(name.get(c, str(c)) for c, n in s.taste.less.items() if n > 0),
-                        blocked=sorted(name.get(c, str(c)) for c in s.taste.blocked), last_change=s.last_change)
+                        blocked=sorted(name.get(c, str(c)) for c in s.taste.blocked),
+                        banned=[BannedOut(root_id=c, category=name.get(c, str(c))) for c in sorted(s.taste.blocked)],
+                        rules=[RuleOut(words=w.strip(), hides=len(matching(w, catalog))) for w in rules],
+                        last_change=s.last_change)
 
     def item(r: Ranked, request: Request) -> ItemOut:
         v = r.video
@@ -192,7 +211,12 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
         if fb and rankers[s.ranker].steerable and fb.pid in catalog:
             message = FEEDBACK_MESSAGES[fb.kind].format(cat=catalog.get(fb.pid).category)
         return FeedOut(items=[item(r, request) for r in batch.items], status=_status(batch.status),
-                       decision=_decision(batch.decision) if batch.decision else None, state=state(s), message=message)
+                       decision=_decision(batch.decision) if batch.decision else None, state=state(s, body.steer.rules if rankers[s.ranker].steerable else []), message=message)
+
+    @app.get("/rules/matches")
+    def rule_matches(words: str) -> dict:
+        """How many clips a rule would hide, for the count shown while the viewer types it."""
+        return {"words": words.strip(), "hides": len(matching(words[:MAX_WORDS], catalog))}
 
     @app.post("/recap")
     def recap(body: DeviceIn) -> dict:

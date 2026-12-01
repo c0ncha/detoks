@@ -38,23 +38,20 @@ test.describe("on a laptop", () => {
     const second = await onScreen(page);
     await expect(shortlist.locator("[aria-current=true]")).toContainText(second.title);
   });
-});
 
-test("on a phone, 'If it picked now' drops a topic the moment you hide it", async ({ page }) => {
-  await page.goto("/feed?user=george&ranker=detoks");
-  await expectClipPlaying(page);
-  const { card, topic } = await onScreen(page);
+  test("'If it picked now' drops a topic the moment you hide it", async ({ page }) => {
+    await page.goto("/feed?user=george&ranker=detoks");
+    await expectClipPlaying(page);
+    const { card, topic } = await onScreen(page);
 
-  let panel = await openBehindTheScenes(page);
-  const upNext = panel.getByRole("list", { name: "If it picked now" });
-  await expect(upNext).toContainText(topic);
-  await panel.getByRole("button", { name: "Close" }).click();
+    const panel = await openBehindTheScenes(page);
+    const upNext = panel.getByRole("list", { name: "If it picked now" });
+    await expect(upNext).toContainText(topic);
+    await card.getByRole("button", { name: "Not for me" }).click();
+    await page.getByRole("dialog", { name: "Not for me" }).getByRole("button", { name: "No videos like this" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
 
-  await card.getByRole("button", { name: "Not for me" }).click();
-  await page.getByRole("dialog", { name: "Not for me" }).getByRole("button", { name: "No videos like this" }).click();
-  await page.getByRole("button", { name: "Done" }).click();
-
-  panel = await openBehindTheScenes(page);
-  await expect(panel.getByRole("list", { name: "If it picked now" })).not.toContainText(topic);
-  await expect(panel).toContainText(/hidden topics?/i);
+    await expect(panel.getByRole("list", { name: "If it picked now" })).not.toContainText(topic);
+    await expect(panel).toContainText(/hidden topics?/i);
+  });
 });

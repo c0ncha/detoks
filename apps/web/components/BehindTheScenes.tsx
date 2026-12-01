@@ -56,7 +56,7 @@ export default function BehindTheScenes({ ranker, item, decision, upNext, hidden
       <h3 className={`${label} mt-8`}>If it picked now</h3>
       {upNext ? (
         <>
-          <Funnel pool={upNext.pool} hiddenTopics={hiddenTopics} ranker={ranker} />
+          <Funnel pool={upNext.pool} hiddenTopics={hiddenTopics} />
           <ol aria-label="If it picked now" className="mt-3 divide-y divide-paper/10 border-y border-paper/10">
             {upNext.shortlist.slice(0, UP_NEXT).map((c) => (
               <li key={c.pid} className="grid grid-cols-[1.5rem_1fr_auto] items-baseline gap-x-3 py-2">
@@ -120,11 +120,11 @@ function Row({ c, ranker, max, current }: { c: Candidate; ranker: RankerName; ma
   );
 }
 
-function Funnel({ pool, hiddenTopics, ranker }: { pool: Decision["pool"]; hiddenTopics: string[]; ranker: RankerName }) {
+function Funnel({ pool, hiddenTopics }: { pool: Decision["pool"]; hiddenTopics: string[] }) {
   const rows: [string, number][] = [
     ["Already seen", pool.watched],
     [`Hidden topics${hiddenTopics.length ? ` (${hiddenTopics.join(", ")})` : ""}`, pool.hidden],
-    [ranker === "detoks" ? "Filtered by parent controls" : "Filtered by rules", pool.filtered],
+    ["Filtered by your rules or parent controls", pool.filtered],
   ];
   return (
     <dl className="mt-2 text-sm">

@@ -1,0 +1,189 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { api, type FeedItem, type RankerState, type Steer } from "@/lib/api";
+import { setShare } from "@/lib/bubbles";
+import Bubbles, { type Topic } from "./Bubbles";
+
+interface Props {
+  state: RankerState;
+  steer: Steer;
+  upNext: FeedItem[];
+  beside: boolean; // a panel beside the phone on wide screens; otherwise always a sheet over it
+  /** Apply a change. `mix` replaces what the algorithm had worked out; the promise resolves when the feed has changed. */
+  onChange: (change: Partial<Steer>) => Promise<unknown>;
+  onReset: () => Promise<unknown>;
+  onClose: () => void;
+}
+
+const ENOUGH_SECONDS = 90; // below this, "you watch more X than you asked for" would be a claim about nothing
+const label = "font-mono text-[10px] uppercase tracking-[0.12em] text-mist";
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+/** "Your algorithm": the viewer's controls over what Detoks shows them. Every change re-picks the feed at once. */
+export default function AlgorithmEditor({ state, steer, upNext, beside, onChange, onReset, onClose }: Props) {
+  const [draft, setDraft] = useState<Record<number, number> | null>(null); // a mix being edited, not yet confirmed
+  const [selected, setSelected] = useState<number | null>(null);
+  const edits = useRef(0);
+  const [start, setStart] = useState(() => Object.fromEntries(state.topics.map((t) => [t.root_id, t.share])));
+
+  const mix = draft ?? Object.fromEntries(state.topics.map((t) => [t.root_id, t.share]));
+  const seconds = state.topics.reduce((s, t) => s + t.watched_seconds, 0);
+  const topics: Topic[] = [...state.topics].sort((a, b) => a.root_id - b.root_id).map((t) => ({
+    id: t.root_id, name: t.category, want: mix[t.root_id] ?? 0, watched: seconds > 0 ? t.watched_seconds / seconds : 0,
+  }));
+  const raised = new Set(topics.filter((t) => t.want > (start[t.id] ?? 0) * 1.15 + 0.01).map((t) => t.id));
+  const sel = topics.find((t) => t.id === selected);
+
+  const want = (id: number, share: number) => {
+    const next = setShare(mix, id, share);
+    const n = ++edits.current;
+    setDraft(next);
+    onChange({ mix: next, less: {} }).then(() => { if (edits.current === n) setDraft(null); });
+  };
+  const ban = (id: number) => {
+    edits.current++;
+    setDraft(null);
+    setSelected(null);
+    onChange({ blocked: [...steer.blocked.filter((b) => b !== id), id] });
+  };
+  const reset = async () => {
+    edits.current++;
+    setDraft(null);
+    setSelected(null);
+    await onReset();
+    setStart({});
+  };
+
+  const over = topics.filter((t) => t.watched > t.want + 0.1).sort((a, b) => (b.watched - b.want) - (a.watched - a.want))[0];
+  const enough = seconds >= ENOUGH_SECONDS;
+  const finding = !enough ? "Shape what you see." : over
+    ? `You're watching more ${over.name} than you asked for.` : "You're watching about what you asked for.";
+
+  return (
+    <div className={`absolute inset-0 z-30 flex items-end ${beside ? "lg:static lg:z-auto lg:block lg:h-full lg:w-[26rem] lg:shrink-0" : ""}`}>
+      <div role="dialog" aria-label="Your algorithm"
+        className={`no-scrollbar max-h-[94%] w-full overflow-y-auto rounded-t-3xl bg-night/95 px-5 pb-10 text-paper backdrop-blur ${beside ? "lg:h-full lg:max-h-full lg:rounded-none lg:border-l lg:border-paper/10 lg:bg-ink" : ""}`}>
+        <div className="sticky top-0 z-10 -mx-5 flex items-center justify-between bg-night/95 px-5 py-3.5">
+          <button onClick={reset} className="text-sm text-mist hover:text-paper">Reset</button>
+          <h2 className="text-[15px] font-semibold">Your algorithm</h2>
+          <button onClick={onClose} className="text-sm font-semibold text-sage">Done</button>
+        </div>
+
+        <p className="text-center text-lg font-semibold leading-snug">{finding}</p>
+        <p className="mt-1 text-center text-xs text-mist">Outline: what you want. Fill: what you&rsquo;ve watched.</p>
+        <Bubbles topics={topics} raised={raised} enough={enough} selected={selected} onSelect={setSelected} onWant={want} onBan={ban} />
+
+        <div className="mt-1 flex min-h-12 items-center justify-center gap-2">
+          {sel ? (
+            <>
+              <button aria-label={`Less ${sel.name}`} onClick={() => want(sel.id, sel.want * 0.6)} className="h-11 flex-1 rounded-full bg-paper/10 text-sm font-medium active:scale-95">Less</button>
+              <div className="w-32 text-center leading-tight">
+                <div className="truncate text-sm font-semibold">{sel.name}</div>
+                <div className="text-xs tabular-nums text-mist">{pct(sel.want)} of your feed</div>
+              </div>
+              <button aria-label={`More ${sel.name}`} onClick={() => want(sel.id, sel.want * 1.35 + 0.03)} className="h-11 flex-1 rounded-full bg-sage text-sm font-semibold text-ink active:scale-95">More</button>
+              <button aria-label={`Ban ${sel.name}`} onClick={() => ban(sel.id)} className="h-11 rounded-full px-3 text-sm text-ember">Ban</button>
+            </>
+          ) : <p className="text-center text-sm text-mist">Tap a bubble, then drag its dot. Drag a bubble to Ban to remove it.</p>}
+        </div>
+
+        <h3 className={`${label} mt-5`}>Up next</h3>
+        <ol aria-label="Up next" className="no-scrollbar -mx-5 mt-2 flex gap-2 overflow-x-auto px-5">
+          {upNext.map((item) => (
+            <li key={item.pid} className="relative h-32 w-[4.6rem] shrink-0 overflow-hidden rounded-lg bg-paper/10">
+              <video src={`${item.clip_url}#t=0.5`} muted playsInline preload="metadata" className="absolute inset-0 size-full object-cover" aria-hidden />
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink to-transparent px-1.5 pb-1.5 pt-6 text-[11px] font-semibold leading-tight">{item.category}</span>
+            </li>
+          ))}
+          {upNext.length === 0 && <li className="py-3 text-sm text-mist">Nothing matches. Loosen a rule or allow a topic.</li>}
+        </ol>
+
+        <Slider name="Variety" left="Stick to what I like" right="Surprise me" value={steer.variety} onChange={(variety) => onChange({ variety })} />
+        <Slider name="Learn from" left="What I like and send" right="What I watch" value={steer.learn_from} onChange={(learn_from) => onChange({ learn_from })} />
+
+        <Rules steer={steer} state={state} onChange={onChange} />
+
+        {state.banned.length > 0 && (
+          <>
+            <h3 className={`${label} mt-7`}>Banned topics</h3>
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {state.banned.map((b) => (
+                <li key={b.root_id}>
+                  <button aria-label={`Allow ${b.category} again`} onClick={() => onChange({ blocked: steer.blocked.filter((x) => x !== b.root_id) })}
+                    className="rounded-full border border-ember/50 px-3 py-2 text-sm">{b.category} <span aria-hidden className="ml-1 text-mist">Allow</span></button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="mt-8 text-xs leading-relaxed text-mist">This profile lives on this device and nowhere else. Reset erases it.</p>
+      </div>
+    </div>
+  );
+}
+
+function Slider({ name, left, right, value, onChange }: { name: string; left: string; right: string; value: number; onChange: (v: number) => void }) {
+  const [v, setV] = useState(value);
+  const [from, setFrom] = useState(value);
+  if (from !== value) { setFrom(value); setV(value); } // Reset, or a change made elsewhere
+  return (
+    <div className="mt-7">
+      <h3 className={label}>{name}</h3>
+      <input type="range" aria-label={name} min={0} max={1} step={0.05} value={v}
+        onChange={(e) => { setV(Number(e.target.value)); onChange(Number(e.target.value)); }}
+        className="mt-2 h-8 w-full accent-sage" />
+      <div className="flex justify-between text-xs text-mist"><span>{left}</span><span>{right}</span></div>
+    </div>
+  );
+}
+
+function Rules({ steer, state, onChange }: Pick<Props, "steer" | "state" | "onChange">) {
+  const [words, setWords] = useState("");
+  const [match, setMatch] = useState<{ words: string; hides: number } | null>(null);
+  const asked = useRef(0);
+  const clean = words.trim();
+
+  const type = (text: string) => {
+    setWords(text);
+    const n = ++asked.current;
+    if (!text.trim()) { setMatch(null); return; }
+    api.ruleMatches(text.trim()).then((m) => { if (asked.current === n) setMatch(m); }).catch(() => {});
+  };
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clean) return;
+    if (!steer.rules.includes(clean)) onChange({ rules: [...steer.rules, clean] });
+    asked.current++;
+    setWords("");
+    setMatch(null);
+  };
+
+  return (
+    <section className="mt-7">
+      <h3 className={label}>Rules</h3>
+      <form onSubmit={add} className="mt-2 flex gap-2">
+        <input aria-label="Keep out words or phrases" value={words} maxLength={60} onChange={(e) => type(e.target.value)}
+          placeholder="Keep out… e.g. weight loss"
+          className="h-11 min-w-0 flex-1 rounded-full border border-paper/15 bg-transparent px-4 text-base placeholder:text-stone focus:border-sage focus:outline-none" />
+        <button aria-label="Add rule" disabled={!clean} className="h-11 rounded-full bg-paper/10 px-4 text-sm font-medium disabled:opacity-40">Add</button>
+      </form>
+      <p role="status" className="mt-1.5 min-h-5 text-xs text-sun">
+        {match && clean && (match.hides === 0 ? "No clips match yet." : `hides ${match.hides} ${match.hides === 1 ? "clip" : "clips"}`)}
+      </p>
+      {steer.rules.length > 0 && (
+        <ul className="mt-1 divide-y divide-paper/10 border-y border-paper/10">
+          {steer.rules.map((r) => (
+            <li key={r} className="flex items-center justify-between py-1 text-sm">
+              <span>No &ldquo;{r}&rdquo;</span>
+              <span className="flex items-center gap-2 text-xs tabular-nums text-mist">
+                {state.rules.find((x) => x.words === r)?.hides ?? "…"} hidden
+                <button aria-label={`Remove rule ${r}`} onClick={() => onChange({ rules: steer.rules.filter((x) => x !== r) })} className="size-11 text-lg text-paper">×</button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

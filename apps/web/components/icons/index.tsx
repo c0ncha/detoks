@@ -35,6 +35,13 @@ export const Layers = ({ className }: P) => (
     <rect x="4" y="8" width="11" height="12" rx="2" /><path d="M9 4.5h9a2 2 0 0 1 2 2V16" />
   </svg>
 );
+/** Edit your algorithm: a pencil. `locked` adds a padlock, for the feed you can't edit. */
+export const Pencil = ({ className, locked }: P & { locked?: boolean }) => (
+  <svg {...base} width={22} height={22} className={className}>
+    <path d="m4.5 19.5 1-4.2L16 4.8a1.8 1.8 0 0 1 2.6 0l.6.6a1.8 1.8 0 0 1 0 2.6L8.700 18.500z" />
+    {locked && <g className="text-mist"><rect x="13" y="15" width="8.500" height="6.500" rx="1.300" fill="#0f1110" /><path d="M15 15v-1.200a2.250 2.250 0 0 1 4.500 0V15" /></g>}
+  </svg>
+);
 /** Refresh: one open circular arrow. */
 export const Refresh = ({ className }: P) => (
   <svg {...base} width={20} height={20} className={className}>

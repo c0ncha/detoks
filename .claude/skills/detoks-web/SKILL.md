@@ -18,7 +18,9 @@ Next.js **16** (App Router, Tailwind 4, React 19). It differs from older Next ve
 | `components/NotForMeSheet.tsx` | Feedback sheet (less / none + Undo). Detoks only: the typical feed can't be steered |
 | `components/YourFeed.tsx` | Live strip + panel from the `state` in each answer. Topic colors go by rank (top 5), never by id, so the strip has no duplicates |
 | `components/BehindTheScenes.tsx` | Toggleable panel (beside the phone at `lg`, full-screen sheet on phones): how the on-screen clip was picked (each row keeps its `decision`) and "If it picked now" (the latest answer). `Feed`'s `behindScenes` prop: undefined = no slot (compare mode), boolean = slot shown/hidden |
-| `lib/roadmap.ts` + `components/Roadmap.tsx` | Home-page "Still to build" checklist. Delete an item when it ships; keep it ~10 items and in step with PLAN.md |
+| `lib/personalities.ts` + `components/Landing.tsx` + `Face.tsx` | First screen: "Choose your algorithm". One link per personality, straight to the feed, with a clip from that feed behind it. Portraits are our own drawings |
+| `components/AlgorithmEditor.tsx` | "Your algorithm" (Detoks only): bubbles, sliders, rules, bans, Up next. A sheet on phones, beside the phone at `lg`. `Feed.onEdit` saves at once and delays only the request, so a reload never loses an edit |
+| `components/Bubbles.tsx` + `lib/bubbles.ts` | The topic bubbles (SVG) and their physics (pure functions). Area = share, outline = wanted, fill = watched. Every bubble carries its name: 13 colors can't be told apart, so color only marks what the viewer turned up |
 | `components/HorizonProgress.tsx` | "Today's N" progress (finite feeds only) |
 | `components/icons/` | Our own line icons — don't import another app's icons |
 | `app/*/page.tsx` | Server wrapper in `<Suspense>` around a client component that reads `useSearchParams` (required with `cacheComponents`) |

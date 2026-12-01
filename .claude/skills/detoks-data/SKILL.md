@@ -30,3 +30,7 @@ The interaction CSV has one row per (interaction, tag): dedupe on `user_id, pid,
 ## Harm classification
 
 Labels live in `detoks/harm.py` (`HARM_LABELS`, `FLAG_THRESHOLD`) — add a label there first, tied to a harm in docs/background.md. Classifiers subclass `HarmClassifier` in `services/classify/classify.py` and register in `CLASSIFIERS`; output is `data/processed/harm_labels.json`. The `keyword` classifier is a **placeholder** with known false positives; never report its output as a classifier result. The real approach (CLIP / LLM / both) is an open decision in PLAN.md.
+
+## Clip labels
+
+`clip_labels.json` (optional, beside `catalog.json`, gitignored): pid → caption, subtopic, keywords, harm scores, `do_together`, confidence. Made once by an LLM reading each clip's Chinese title, tags and transcript; no visuals, no second rater. `Catalog.load` prefers them over the keyword placeholder. Call them "unaudited LLM labels from text". They describe the dataset, so never commit them.

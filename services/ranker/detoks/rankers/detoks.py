@@ -20,6 +20,7 @@ import numpy as np
 from ..catalog import Catalog, Video
 from ..harm import FLAG_THRESHOLD
 from ..session import Session, WatchEvent
+from ..taste import Taste
 from ..users import UserProfile
 from .base import FiniteDailyFeed, RankContext, Ranked, Ranker, Term
 from .signals import mmr_rerank, session_preference
@@ -50,7 +51,7 @@ def harm_penalty(ctx: RankContext, v: Video) -> float:
 
 def passive_fatigue(ctx: RankContext, v: Video) -> float:
     """Long autopilot streaks in a category count against more of it (vs. Baseline, which rewards them)."""
-    return -min(1.0, ctx.session.passive_streak(v.root_id) / 3)
+    return -min(1.0, ctx.session.passive_streak(v.root_id) / 3) * (1 - ctx.session.taste.learn_from)
 
 
 def social_quality_score(v: Video) -> float:
@@ -71,6 +72,9 @@ class DetoksRanker(Ranker):
     # Preference knobs: shares/comments/likes reinforce a topic; passive watch time barely does.
     WATCH_WEIGHT = 0.2
     ACTIVE_WEIGHT = 1.0
+    # ... unless the viewer asks to be read by what they watch (Taste.learn_from = 1):
+    WATCH_WEIGHT_MAX = 1.5
+    WATCH_LEARNING_RATE = 0.03
     # Persistent learning: only deliberate choices teach Detoks; passive watch time does not.
     ACTION_LEARNING_RATES = {"liked": 0.04, "shared": 0.08, "commented": 0.06}
 
@@ -88,11 +92,14 @@ class DetoksRanker(Ranker):
         self._quality_pct = {v.pid: float(p) for v, p in zip(catalog.videos, pct)}
 
     def candidates(self, user: UserProfile, session: Session) -> list[Video]:
-        return [v for v in super().candidates(user, session) if all(f(user, v) for f in self.filters)]
+        hidden = session.taste.hidden
+        return [v for v in super().candidates(user, session)
+                if v.pid not in hidden and all(f(user, v) for f in self.filters)]
 
     def preferences(self, user: UserProfile, session: Session) -> dict[int, float]:
         return session_preference(user, session, self.catalog.root_ids,
-                                  watch_weight=self.WATCH_WEIGHT, active_weight=self.ACTIVE_WEIGHT)
+                                  watch_weight=self.WATCH_WEIGHT + (self.WATCH_WEIGHT_MAX - self.WATCH_WEIGHT)
+                                  * session.taste.learn_from, active_weight=self.ACTIVE_WEIGHT)
 
     def rank(self, user: UserProfile, session: Session, candidates: list[Video]) -> list[Ranked]:
         pref = self.preferences(user, session)
@@ -109,25 +116,40 @@ class DetoksRanker(Ranker):
     def topic_cap(self, session: Session, root_id: int) -> int:
         """The variety limit yields to the viewer: a topic they set to 60% of their mix may fill 3 of 5."""
         wanted = (session.taste.mix or {}).get(root_id, 0.0)
-        return max(self.TOPIC_CAP, math.ceil(wanted * self.CAP_WINDOW))
+        variety = session.taste.variety
+        cap = 4 if variety < 0.25 else self.TOPIC_CAP if variety <= 0.75 else 1
+        return cap if cap == 1 else max(cap, math.ceil(wanted * self.CAP_WINDOW))
 
     def target_mix(self, session: Session, pref: dict[int, float], candidates: list[Video]) -> dict[int, float]:
         """The share of the feed each topic should get, so what the app shows as your mix is what you're served.
         Watching a topic on autopilot halves its share at most, unless the viewer set the mix by hand."""
         def autopilot(c: int) -> float:
-            return 0.0 if session.taste.mix else min(1.0, session.passive_streak(c) / 3)
+            return 0.0 if session.taste.mix else min(1.0, session.passive_streak(c) / 3) * (1 - session.taste.learn_from)
 
         want = {c: pref.get(c, 0.0) * (1 - 0.5 * autopilot(c)) for c in {v.root_id for v in candidates}}
+        # Variety flattens the mix toward even; "stick to what I like" sharpens it. 0.5 leaves it as it is.
+        top = max(want.values(), default=0.0) or 1.0
+        power = 4 ** (1 - 2 * session.taste.variety) if session.taste.variety != 0.5 else 1.0
+        want = {c: (w / top) ** power for c, w in want.items()}
         total = sum(want.values())
         return {c: w / total for c, w in want.items()} if total > 0 else {}
 
-    def learn(self, learned: Counter[int], event: WatchEvent) -> None:
+    def learn(self, learned: Counter[int], event: WatchEvent, taste: Taste) -> None:
         learned[event.root_id] += sum(r for action, r in self.ACTION_LEARNING_RATES.items() if getattr(event, action))
+        if not event.skipped:  # only as far as the viewer moved "learn from" toward what they watch
+            learned[event.root_id] += taste.learn_from * self.WATCH_LEARNING_RATE * min(event.watch_ratio, 1.0)
+
+    def _natural_share(self, user: UserProfile, root_id: int) -> float:
+        """The topic's share of the starting point, before the viewer edited anything."""
+        return user.pref(root_id) / sum(user.pref(c) for c in self.catalog.root_ids)
 
     INTEREST_THRESHOLD = 0.5  # preference (max = 1) at or above which a topic counts as "one of your interests"
 
     def explain(self, ctx: RankContext, r: Ranked) -> str:
         cat = r.video.category
+        mix = ctx.session.taste.mix
+        if mix and mix.get(r.video.root_id, 0.0) > 1.2 * self._natural_share(ctx.user, r.video.root_id):
+            return f"You turned up {cat}."
         if ctx.pref.get(r.video.root_id, 0.0) >= self.INTEREST_THRESHOLD:
             return f"{cat} is one of your interests."
         return f"Something different to widen your mix: {cat}."

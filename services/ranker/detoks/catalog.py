@@ -35,11 +35,18 @@ class Video:
     stats: dict[str, float] = field(default_factory=dict)
     # Harm label -> score in [0, 1], from the classifier. Empty means "not classified yet".
     harm: dict[str, float] = field(default_factory=dict)
+    # From clip_labels.json when present: unaudited LLM labels made from the clip's text, never from the video.
+    label_caption: str = ""
+    subtopic: str = ""
+    keywords: list[str] = field(default_factory=list)
+    do_together: float = 0.0  # how naturally friends could do this in person
 
     @property
     def caption(self) -> str:
-        """What the app shows under the clip: the English title, else the opening of the English speech
+        """What the app shows under the clip: the labeled caption, else the English title, else the opening of the English speech
         transcript (most subset clips have only a Chinese title), else the original title."""
+        if self.label_caption:
+            return self.label_caption
         if self.title_en:
             return self.title_en
         if self.asr_en:
@@ -99,8 +106,13 @@ class Catalog:
         records = json.loads(path.read_text(encoding="utf-8"))
         labels_path = data_dir / "harm_labels.json"
         labels = json.loads(labels_path.read_text()) if labels_path.exists() else {}
+        clip_path = data_dir / "clip_labels.json"
+        clip_labels = json.loads(clip_path.read_text(encoding="utf-8")) if clip_path.exists() else {}
         videos = []
         for r in records:
             r["harm"] = labels.get(str(r["pid"]), {})
+            if c := clip_labels.get(str(r["pid"])):  # better than the keyword placeholder, so they replace it
+                r |= {"harm": c["harm"], "label_caption": c["caption"], "subtopic": c["subtopic"],
+                      "keywords": c["keywords"], "do_together": c["do_together"]}
             videos.append(Video(**r))
         return cls(videos, np.load(data_dir / "embeddings.npy"))

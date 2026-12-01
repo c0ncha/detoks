@@ -16,7 +16,6 @@ test("the app works when opened from another device on the network", async ({ pa
   await page.route(/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/, (route) => route.abort());
 
   await page.goto(`http://${ip}:${WEB_PORT}/`);
-  await page.getByText("George", { exact: true }).click();
-  await page.getByRole("link", { name: "Detoks feed" }).click();
+  await page.getByRole("link", { name: /^George/ }).click();
   await expectClipPlaying(page);
 });

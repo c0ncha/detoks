@@ -102,6 +102,8 @@ The goal: anyone can open the app, choose or design an algorithm, and see their 
 - [x] **Label the 622 clips with an LLM from their text** (Nathan): title, tags and transcript → English caption, subtopic, keywords, harm labels, and whether friends could do it together. Derived labels stay in private storage, not this repo.
 - [x] **Replace the per-session topic limit** with at most 2 of any 5 clips in a row, loosened for topics the viewer turned up.
 - [x] **Calibrate Detoks** (2026-11-30): the served mix follows the believed mix, so the strip and bubbles show what you get. Without it, a topic set to 85% got 2 of 5 clips. Autopilot watching halves a topic's share at most, unless the viewer set the mix by hand.
+- [x] **Skips stay neutral** (Nathan, 2026-11-30): skipping a clip does not count against its topic, on either feed.
+- [x] **The typical feed explores** (2026-11-30): one clip in five tests a topic it has shown least. Without it the longest-clip topic filled a new viewer's whole feed whatever they did, which isn't a fair stand-in for a real app.
 - [x] **Damp a single action** (2026-11-30): this session's watching and likes are weighed against a small prior (`PRIOR_SECONDS`, `PRIOR_ACTIONS`), for both rankers. Before, one clip counted as 100% of the session, which made Baseline collapse onto a topic after one view and would have made the bubbles lurch. Simulation numbers from before this change are not comparable.
 - [x] **Everything in Your algorithm (bubbles, sliders, rules, bans) affects Detoks only** (Nathan). The typical feed is what TikTok would show you, and it has no such controls. This replaces the earlier rule that both rankers honor viewer feedback, so describe the side by side as *a feed you can steer vs. one you can't*, not as objectives alone.
 
@@ -109,11 +111,11 @@ The goal: anyone can open the app, choose or design an algorithm, and see their 
 
 | PR | Work | Depends on |
 |---|---|---|
-| 1 | Viewer state on the device, which also gives instant re-rank: the app sends only the clips you've reached, so the rest are picked again. New topic limit | |
-| 2 | Landing page and algorithm presets | 1 |
+| 1 ✅ | Viewer state on the device, which also gives instant re-rank: the app sends only the clips you've reached, so the rest are picked again. New topic limit | |
+| 2 ✅ | Landing page and algorithm presets | 1 |
 | 3 | Deploy with a passcode | 2 |
-| 4 | Clip labels: captions, subtopics, keywords, harms | |
-| 5 | Your algorithm: bubbles, sliders, rules, Up next, ban, reset | 1, 2 (rules are better after 4) |
+| 4 ◐ | Clip labels: captions, subtopics, keywords, harms. Made and used locally; still to push to the R2 bucket so other machines get them | |
+| 5 ✅ | Your algorithm: bubbles, sliders, rules, Up next, ban, reset | 1, 2 (rules are better after 4) |
 | 6 | Comments, strip with watch time, explanations only behind **i** | 2 |
 | 7 | Linked side by side | 1, 2 |
 | 8 | Visual design pass with Nathan, phone testing, rehearsal | all |

@@ -63,9 +63,11 @@ export type FeedbackKind = "less" | "undo_less" | "none" | "undo_none";
 
 export interface RankerState {
   ranker: string;
-  topics: { root_id: number; category: string; share: number }[]; // strongest first; shares sum to 1
+  topics: { root_id: number; category: string; share: number; watched_seconds: number }[]; // strongest first; shares sum to 1
   less: string[];
   blocked: string[];
+  banned: { root_id: number; category: string }[]; // `blocked` with ids
+  rules: { words: string; hides: number }[];
   last_change: string; // e.g. "Liked Food → more Food"
 }
 
@@ -102,6 +104,10 @@ export interface Steer {
   blocked: number[];
   mix: Record<number, number> | null;  // topic shares set by hand
   mix_since: number;                   // events of this feed already reflected in `mix`
+  past_since: number;                  // the same for earlier feeds' events
+  variety: number;                     // 0 = stick to what I like, 1 = surprise me
+  learn_from: number;                  // 0 = what I like and send, 1 = what I watch
+  rules: string[];                     // words or phrases to keep out
 }
 
 /** Everything the API needs to know about a viewer; mirrors DeviceIn in services/ranker/detoks/device.py. */
@@ -149,5 +155,6 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   personas: () => call<Persona[]>("/personas"),
   feed: (body: DeviceBody) => call<FeedAnswer>("/feed", { method: "POST", body: JSON.stringify(body) }),
+  ruleMatches: (words: string) => call<{ words: string; hides: number }>(`/rules/matches?words=${encodeURIComponent(words)}`),
   recap: (body: DeviceBody) => call<Recap>("/recap", { method: "POST", body: JSON.stringify(body) }),
 };

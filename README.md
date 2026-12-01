@@ -17,7 +17,7 @@ The demo compares the two, live and in simulation, to support the argument that 
 - No repeats across feeds, and a Refresh button. Compare mode runs both rankers side by side.
 - A 622-clip catalog in a private cloud bucket (or the 100-clip sample offline), and a simulation harness.
 
-What's left is on the app's home page ("Still to build", from `apps/web/lib/roadmap.ts`) and in [PLAN.md](PLAN.md).
+What's left is in [PLAN.md](PLAN.md) ("Live demo" → Build order).
 
 ## Quick start
 

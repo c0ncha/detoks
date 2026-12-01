@@ -20,6 +20,7 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 | `rankers/signals.py` | `session_preference` (affinity + session + taste), `mmr_rerank` |
 | `rankers/baseline.py`, `rankers/detoks.py` | The two rankers |
 | `feed.py` | `plan` (policy → candidates → rank; changes nothing; returns a `Decision`), `next_batch` (plan + mark served; the sim uses it) and `record` (event → session + `ranker.learn`) |
+| `rules.py` | Word rules: what text a rule matches (`matching`) |
 | `metrics.py` | `session_summary`, `entropy` (recap + sim) |
 | `api.py` | FastAPI app factory `create_app(catalog, users, clip_dir, clip_url)` |
 | `clips.py` | Where clips play from: local route (default), CDN prefix, or signed R2 links (`DETOKS_CLIPS=r2`) |

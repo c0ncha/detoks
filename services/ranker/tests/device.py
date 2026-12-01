@@ -7,14 +7,17 @@ class Device:
         self.past, self.history = [], []          # earlier feeds
         self.events, self.shown = [], []          # this feed
         self.less, self.blocked = {}, []
-        self.mix, self.mix_since = None, 0
+        self.mix, self.mix_since, self.past_since = None, 0, 0
+        self.variety, self.learn_from, self.rules = .5, 0, []
         self.last_break_minutes = 0.0
         self.feedback = None
 
     def body(self, n=5):
         return {"user_id": self.user, "ranker": self.ranker, "n": n, "past": self.past, "history": self.history,
                 "events": self.events, "shown": self.shown, "last_break_minutes": self.last_break_minutes,
-                "steer": {"less": self.less, "blocked": self.blocked, "mix": self.mix, "mix_since": self.mix_since},
+                "steer": {"less": self.less, "blocked": self.blocked, "mix": self.mix, "mix_since": self.mix_since,
+                          "past_since": self.past_since, "variety": self.variety, "learn_from": self.learn_from,
+                          "rules": self.rules},
                 "feedback": self.feedback, **self.settings}
 
     def plan(self, n=5):
@@ -58,9 +61,10 @@ class Device:
         self.feedback = {"pid": item["pid"], "kind": kind}
 
     def set_mix(self, mix):
-        self.mix, self.mix_since = mix, len(self.events)
+        self.mix, self.mix_since, self.past_since = mix, len(self.events), len(self.past)
 
     def new_feed(self):
+        self.past_since += self.mix_since
         self.past, self.history = self.past + self.events, self.history + self.shown
         self.events, self.shown, self.feedback, self.mix_since = [], [], None, 0
         return self
