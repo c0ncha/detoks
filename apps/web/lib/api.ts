@@ -77,7 +77,7 @@ export interface SetSummary {
 }
 
 /** Points of the feed one action is worth to its topic, per "learn from" setting (GET /signals). */
-export type Worth = { learn_from: number; watched: number; liked: number; commented: number; shared: number };
+export type Worth = { learn_from: number; hold: boolean; watched: number; liked: number; commented: number; shared: number };
 export type Signals = Record<RankerName, Worth[]>;
 
 export type FeedbackKind = "less" | "undo_less" | "none" | "undo_none" | "none_sub" | "undo_none_sub";
@@ -128,7 +128,9 @@ export interface Steer {
   mix_since: number;                   // events of this feed already reflected in `mix`
   past_since: number;                  // the same for earlier feeds' events
   variety: number;                     // 0 = stick to what I like, 1 = surprise me
-  learn_from: number;                  // 0 = what I like and send, 1 = what I watch
+  hold: boolean;                       // learn from "what I set": nothing I do moves the mix
+  pinned: number[];                    // topics set by hand; used only here, to keep them put while others change
+  learn_from: number;                  // otherwise: 0 = what I like and send, 1 = what I watch
   rules: string[];                     // words or phrases to keep out
 }
 

@@ -78,17 +78,17 @@ def next_batch(ranker: Ranker, session: Session, n: int = 5) -> Batch:
     return batch
 
 
-def record(ranker: Ranker, session: Session, event: WatchEvent, category: str, measure: bool = True) -> None:
-    """Add a watch event, let the ranker learn from it, and (measure) note how its belief about the topic moved."""
-    if not measure:
-        session.record(event)
-        _learn(ranker, session, event)
-        return
+def record(ranker: Ranker, session: Session, event: WatchEvent, category: str) -> None:
+    """Add a watch event, let the ranker learn from it, and note how its belief about the topic moved, if it did."""
     before = _share(ranker, session, event.root_id)
     session.record(event)
     _learn(ranker, session, event)
     after = _share(ranker, session, event.root_id)
-    session.last_change = change_note(event, category, after - before)
+    if abs(after - before) > CHANGED:  # otherwise the last real change stays up
+        session.last_change = change_note(event, category, after - before)
+
+
+CHANGED = 5e-4  # share moves smaller than this aren't worth telling anyone about
 
 
 def _share(ranker: Ranker, session: Session, root_id: int) -> float:
@@ -98,12 +98,12 @@ def _share(ranker: Ranker, session: Session, root_id: int) -> float:
 
 
 def _learn(ranker: Ranker, session: Session, event: WatchEvent) -> None:
-    if len(session.events) > session.taught_from:  # earlier events are already part of the viewer's own mix
+    if len(session.events) > session.taught_from and not session.taste.hold:  # earlier events are already part of the viewer's own mix
         ranker.learn(session.taste.learned_for(ranker.name), event, session.taste)
 
 
 def change_note(event: WatchEvent, category: str, delta: float) -> str:
     verb = ("Sent" if event.shared else "Liked" if event.liked else "Commented on" if event.commented
             else "Skipped" if event.skipped else "Watched")
-    effect = f"more {category}" if delta > 1e-4 else f"less {category}" if delta < -1e-4 else "no change"
+    effect = f"more {category}" if delta > 0 else f"less {category}"
     return f"{verb} {category} → {effect}"

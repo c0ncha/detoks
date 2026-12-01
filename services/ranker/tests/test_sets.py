@@ -107,11 +107,11 @@ def signals(client):
 def test_detoks_weighs_sends_over_comments_over_likes_over_watching(client):
     e = signals(client)["detoks"][0]
     assert e["learn_from"] == 0
-    assert e["shared"] > e["commented"] > e["liked"] > e["watched"] > 0
+    assert e["shared"] > e["commented"] > e["liked"] > e["watched"] == 0
 
 
 def test_learning_from_watching_makes_watching_count_for_more(client):
-    rows = signals(client)["detoks"]
+    rows = [r for r in signals(client)["detoks"] if not r["hold"]]
     assert [r["learn_from"] for r in rows] == [0, .5, 1]
     assert rows[0]["watched"] < rows[1]["watched"] < rows[2]["watched"]
 

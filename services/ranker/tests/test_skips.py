@@ -24,7 +24,7 @@ def test_a_skip_does_not_raise_that_topic(client, ranker):
     d, item = start(client, ranker)
     before = d.share(item["category"])
     d.watch(item, .1)
-    assert d.state()["last_change"] == f"Skipped {item['category']} → no change"
+    assert d.state()["last_change"] == ""  # nothing changed, so it says nothing
     assert d.share(item["category"]) <= before
 
 

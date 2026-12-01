@@ -15,12 +15,12 @@ const bubble = (editor: ReturnType<Page["getByRole"]>, topic: string) => editor.
 const wanted = async (editor: ReturnType<Page["getByRole"]>, topic: string) =>
   Number((await bubble(editor, topic).getAttribute("aria-label"))!.match(/(\d+)% wanted/)![1]);
 /** Click away from the bubble being edited, which sets its size and lets the others settle around it. */
-const clickOff = (editor: ReturnType<Page["getByRole"]>) => editor.getByText("Outline: what you want.").click();
+const clickOff = (editor: ReturnType<Page["getByRole"]>) => editor.getByText("Outline: wanted.").click();
 /** Wait until the bubbles have stopped moving. */
 async function settled(editor: ReturnType<Page["getByRole"]>) {
   const all = () => editor.getByRole("group", { name: "Topics" }).locator("g[role=button]").evaluateAll((gs) => gs.map((g) => g.getAttribute("transform")!.match(/-?[\d.]+/g)!.map((n) => Math.round(Number(n))).join()).join("|"));
-  let last = "";
-  await expect.poll(async () => { const now = await all(), same = now === last; last = now; return same; }, { intervals: [300], timeout: 10_000 }).toBe(true);
+  let last = "", still = 0;
+  await expect.poll(async () => { const now = await all(); still = now === last ? still + 1 : 0; last = now; return still; }, { intervals: [200], timeout: 15_000 }).toBeGreaterThanOrEqual(3);
 }
 const upNext = (editor: ReturnType<Page["getByRole"]>) => editor.getByRole("list", { name: "Up next" });
 
@@ -167,4 +167,76 @@ test("the typical feed's pencil is locked, and says why", async ({ page }) => {
   await page.getByRole("button", { name: "Edit your algorithm" }).click();
   await expect(page.getByRole("dialog", { name: "Your algorithm" })).toHaveCount(0);
   await expect(page.getByRole("status")).toContainText(/You can.t edit this one/);
+});
+
+test("a topic you set stays put when you set another", async ({ page }) => {
+  const editor = await openEditor(page);
+  for (const t of ["Food", "Gaming"]) {
+    await bubble(editor, t).click();
+    for (let i = 0; i < 3; i++) await editor.getByRole("button", { name: `More ${t}` }).click();
+    await editor.getByRole("button", { name: `Set ${t}` }).click();
+    await settled(editor);
+    if (t === "Food") await expect.poll(() => wanted(editor, "Food")).toBeGreaterThan(35);
+  }
+  const food = await wanted(editor, "Food");
+  expect(food).toBeGreaterThan(35);
+  expect(await wanted(editor, "Looks")).toBeLessThan(10); // the ones you didn't set made room
+});
+
+test("a resized bubble never jumps back when you go straight to another one", async ({ page }) => {
+  const editor = await openEditor(page);
+  await bubble(editor, "Food").click();
+  for (let i = 0; i < 3; i++) await editor.getByRole("button", { name: "More Food" }).click();
+  const size = async () => (await bubble(editor, "Food").locator("circle").first().boundingBox())!.width;
+  const big = await size();
+  await bubble(editor, "Looks").dispatchEvent("pointerdown", { pointerId: 1, clientX: 60, clientY: 300 });
+  expect(await size()).toBeGreaterThan(big * .97);
+});
+
+test("'What I set' keeps the mix exactly where you put it, whatever you like", async ({ page }) => {
+  const editor = await openEditor(page);
+  await bubble(editor, "Food").click();
+  for (let i = 0; i < 2; i++) await editor.getByRole("button", { name: "More Food" }).click();
+  await clickOff(editor);
+  await editor.getByRole("radio", { name: /^What I set/ }).click();
+  await expect(editor.getByRole("radio", { name: /^What I set/ })).toBeChecked();
+  await settled(editor);
+  const before = await wanted(editor, "Food");
+  await editor.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("region", { name: "Your feed" })).toContainText("Only what you set");
+  for (let i = 0; i < 2; i++) {
+    const card = page.locator(`[data-index="${await playingCard(page)}"]`);
+    await card.getByRole("button", { name: "Like" }).click();
+    await swipeToNext(page);
+  }
+  await page.getByRole("button", { name: "Edit your algorithm" }).click();
+  expect(await wanted(editor, "Food")).toBe(before);
+});
+
+test("watching alone says nothing, and a like does", async ({ page }) => {
+  await page.goto("/feed?user=you&ranker=detoks");
+  await expectClipPlaying(page, 1.2);
+  const strip = page.getByRole("region", { name: "Your feed" });
+  await swipeToNext(page);
+  await expectClipPlaying(page);
+  await expect(strip).not.toContainText(/→/);
+  const card = page.locator(`[data-index="${await playingCard(page)}"]`);
+  await card.getByRole("button", { name: "Like" }).click();
+  await expect(strip).toContainText(/Liked .* → more/);
+});
+
+test("a growing bubble stays inside the canvas, wherever it was", async ({ page }) => {
+  const editor = await openEditor(page);
+  const canvas = (await editor.getByRole("group", { name: "Topics" }).boundingBox())!;
+  for (const t of ["Animals", "Comedy"]) {
+    await bubble(editor, t).click();
+    for (let i = 0; i < 5; i++) await editor.getByRole("button", { name: `More ${t}` }).click();
+    const b = (await bubble(editor, t).locator("circle").first().boundingBox())!;
+    expect(b.y).toBeGreaterThanOrEqual(canvas.y - 3);
+    expect(b.x).toBeGreaterThanOrEqual(canvas.x - 3);
+    expect(b.x + b.width).toBeLessThanOrEqual(canvas.x + canvas.width + 3);
+    await editor.getByRole("button", { name: `Less ${t}` }).click();
+    await editor.getByRole("button", { name: `Set ${t}` }).click();
+    await settled(editor);
+  }
 });

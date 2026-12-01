@@ -4,23 +4,29 @@ import { useState } from "react";
 import type { Signals } from "@/lib/api";
 
 const ROWS = [["watched", "Watch it all"], ["liked", "Like"], ["commented", "Comment"], ["shared", "Send"]] as const;
-const SETTINGS = ["What I like and send", "A bit of both", "What I watch"];
+const SETTINGS = [
+  { name: "What I set", hold: true, learn_from: 0 },
+  { name: "What I like and send", hold: false, learn_from: 0 },
+  { name: "A bit of both", hold: false, learn_from: 0.5 },
+  { name: "What I watch", hold: false, learn_from: 1 },
+];
 
 /** What one action is worth on each feed, and how the "Learn from" setting changes it. Numbers come from GET /signals. */
 export default function SignalsCard({ signals }: { signals: Signals }) {
-  const [setting, setSetting] = useState(0);
-  const detoks = signals.detoks[setting], typical = signals.baseline[0];
+  const [setting, setSetting] = useState(1);
+  const s = SETTINGS[setting];
+  const detoks = signals.detoks.find((d) => d.hold === s.hold && d.learn_from === s.learn_from) ?? signals.detoks[0], typical = signals.baseline[0];
   const max = Math.max(...signals.detoks.flatMap((d) => ROWS.map(([k]) => d[k])), ...ROWS.map(([k]) => typical[k]));
   return (
     <section aria-label="What your taps are worth" className="rounded-3xl bg-night p-5 lg:p-7">
       <h2 className="text-xl font-bold tracking-tight lg:text-2xl">What your taps are worth</h2>
-      <p className="mt-1 text-sm leading-relaxed text-mist">A typical feed cares only how long you watch. Detoks listens to what you choose, and you decide how much watching counts.</p>
+      <p className="mt-1 text-sm leading-relaxed text-mist">A typical feed cares only how long you watch. Detoks listens to what you choose, or only to what you set. You decide.</p>
 
       <div className="mt-4 text-xs text-mist">On Detoks, learn from</div>
-      <div role="group" aria-label="Learn from" className="mt-1.5 grid grid-cols-3 gap-1 rounded-2xl bg-ink p-1">
+      <div role="group" aria-label="Learn from" className="mt-1.5 grid grid-cols-2 gap-1 rounded-2xl sm:grid-cols-4 bg-ink p-1">
         {SETTINGS.map((s, i) => (
-          <button key={s} aria-pressed={setting === i} onClick={() => setSetting(i)}
-            className={`min-h-11 rounded-xl px-1 text-xs font-medium leading-tight ${setting === i ? "bg-paper text-ink" : "text-paper/80"}`}>{s}</button>
+          <button key={s.name} aria-pressed={setting === i} onClick={() => setSetting(i)}
+            className={`min-h-11 rounded-xl px-1 text-xs font-medium leading-tight ${setting === i ? "bg-paper text-ink" : "text-paper/80"}`}>{s.name}</button>
         ))}
       </div>
 

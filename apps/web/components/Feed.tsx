@@ -161,23 +161,26 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
     return () => obs.disconnect();
   }, [rows, replan, persist]);
 
-  const onReport = useCallback((rowKey: string, event: WatchEventIn, when: "action" | "leave") => {
-    const i = log.current.findIndex((l) => l.key === rowKey);
-    if (i >= 0) log.current.splice(i, 1); // one entry per card; the newest report goes last
-    log.current.push({ key: rowKey, event });
-    persist();
-    replan(when === "action" ? 0 : 1);
-  }, [persist, replan]);
-
-  // The recap covers every watch event: the log is updated synchronously as the last card is left.
-  const loadRecap = useCallback(async (): Promise<Recap | null> =>
-    api.recap(body(reachedPids.current)).catch(() => null), [body]);
-
   const setSteer = useCallback((next: Steer) => {
     steer.current = next;
     setShownSteer(next);
     saveSteer(userId, next);
   }, [userId]);
+
+  const onReport = useCallback((rowKey: string, event: WatchEventIn, when: "action" | "leave") => {
+    const i = log.current.findIndex((l) => l.key === rowKey);
+    if (i >= 0) log.current.splice(i, 1); // one entry per card; the newest report goes last
+    if (i >= 0 && when === "action" && i < steer.current.mix_since) {
+      setSteer({ ...steer.current, mix_since: steer.current.mix_since - 1 }); // acting on it after an edit counts again
+    }
+    log.current.push({ key: rowKey, event });
+    persist();
+    replan(when === "action" ? 0 : 1);
+  }, [persist, replan, setSteer]);
+
+  // The recap covers every watch event: the log is updated synchronously as the last card is left.
+  const loadRecap = useCallback(async (): Promise<Recap | null> =>
+    api.recap(body(reachedPids.current)).catch(() => null), [body]);
 
   const onFeedback = useCallback(async (item: FeedItem, kind: FeedbackKind) => {
     setSteer(applyFeedback(steer.current, kind, item.root_id, item.subtopic));
@@ -203,7 +206,7 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
   /** "Try Travel for a bit": half of the next set's mix goes to the new topic, and everything else makes room. */
   const tryTopic = useCallback((rootId: number) => {
     const mix = Object.fromEntries((rankerState?.topics ?? []).map((t) => [t.root_id, t.share]));
-    onEdit({ mix: setShare(mix, rootId, 0.5), less: {} });
+    onEdit({ mix: setShare(mix, rootId, 0.5, steer.current.pinned), less: {} });
   }, [rankerState, onEdit]);
 
   const resetTaste = useCallback(async () => {
@@ -241,7 +244,7 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
             <b>You can&rsquo;t edit this one.</b> A typical feed decides for you from what you watch. <span className="text-mist">Tap to close.</span>
           </button>
         )}
-        {rankerState && <div className="mt-2.5"><YourFeedStrip state={rankerState} onOpen={() => setPanelOpen(true)} /></div>}
+        {rankerState && <div className="mt-2.5"><YourFeedStrip state={rankerState} held={shownSteer.hold} onOpen={() => setPanelOpen(true)} /></div>}
       </div>
       {panelOpen && rankerState && (
         <YourFeedPanel state={rankerState} onReset={resetTaste} onClose={() => setPanelOpen(false)} />

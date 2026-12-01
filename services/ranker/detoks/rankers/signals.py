@@ -30,11 +30,12 @@ def session_preference(user: UserProfile, session: Session, root_ids: list[int],
 
     watch_weight:  how much raw watch time this session reinforces a category (Baseline: high).
     active_weight: how much likes/shares/comments reinforce a category (Detoks: high).
+    Under "what I set" (Taste.hold) nothing the viewer does counts.
     A mix the viewer set by hand replaces affinity, and earlier events no longer count (Session.taught_from).
     Skipped clips add no watch time here: a skip is not a vote for its topic (it still counts as time spent).
     """
     secs: Counter[int] = Counter()
-    events = session.events[session.taught_from:]
+    events = [] if session.taste.hold else session.events[session.taught_from:]
     for e in events:
         if not e.skipped:
             secs[e.root_id] += e.watch_seconds

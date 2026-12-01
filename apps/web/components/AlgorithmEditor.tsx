@@ -19,6 +19,12 @@ interface Props {
 
 const ENOUGH_SECONDS = 90; // below this, "you watch more X than you asked for" would be a claim about nothing
 const label = "font-mono text-[10px] uppercase tracking-[0.12em] text-mist";
+const LEARN = [
+  { name: "What I set", does: "Only these bubbles. Nothing I do moves them.", hold: true, learn_from: 0 },
+  { name: "What I like and send", does: "Likes, comments and sends count. Watching doesn\u2019t.", hold: false, learn_from: 0 },
+  { name: "A bit of both", does: "Watching counts some.", hold: false, learn_from: 0.5 },
+  { name: "What I watch", does: "Watching counts most, like a typical feed.", hold: false, learn_from: 1 },
+];
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 /** "Your algorithm": the viewer's controls over what Detoks shows them. Every change re-picks the feed at once. */
@@ -30,7 +36,6 @@ export default function AlgorithmEditor({ state, steer, upNext, seen, beside, on
   const [frozen, setFrozen] = useState<{ id: number; mix: Record<number, number> } | null>(null);
   const [overBan, setOverBan] = useState(false);
   const shelf = useRef<HTMLDivElement>(null);
-  const [start, setStart] = useState(() => Object.fromEntries(state.topics.map((t) => [t.root_id, t.share])));
 
   const mix = draft ?? Object.fromEntries(state.topics.map((t) => [t.root_id, t.share]));
   const seconds = state.topics.reduce((s, t) => s + t.watched_seconds, 0);
@@ -38,7 +43,7 @@ export default function AlgorithmEditor({ state, steer, upNext, seen, beside, on
     id: t.root_id, name: t.category, watched: seconds > 0 ? t.watched_seconds / seconds : 0,
     want: (frozen && frozen.id !== t.root_id ? frozen.mix[t.root_id] : mix[t.root_id]) ?? 0,
   }));
-  const raised = new Set(topics.filter((t) => t.want > (start[t.id] ?? 0) * 1.15 + 0.01).map((t) => t.id));
+  const raised = new Set(steer.pinned);
   const sel = topics.find((t) => t.id === selected);
 
   const select = (id: number | null) => {
@@ -47,10 +52,15 @@ export default function AlgorithmEditor({ state, steer, upNext, seen, beside, on
   };
   const want = (id: number, share: number) => {
     if (frozen?.id !== id) setFrozen({ id, mix });
-    const next = setShare(mix, id, share);
+    const next = setShare(mix, id, share, steer.pinned);
     const n = ++edits.current;
     setDraft(next);
-    onChange({ mix: next, less: {} }).then(() => { if (edits.current === n) setDraft(null); });
+    onChange({ mix: next, less: {}, pinned: [...steer.pinned.filter((p) => p !== id), id] }).then(() => { if (edits.current === n) setDraft(null); });
+  };
+  const learn = (m: (typeof LEARN)[number]) => {
+    if (!m.hold) { onChange({ hold: false, learn_from: m.learn_from }); return; }
+    // Keep exactly what's on screen: from here only the bubbles change it.
+    onChange({ hold: true, learn_from: 0, mix, less: {} });
   };
   const ban = (id: number) => {
     edits.current++;
@@ -63,7 +73,6 @@ export default function AlgorithmEditor({ state, steer, upNext, seen, beside, on
     setDraft(null);
     select(null);
     await onReset();
-    setStart({});
   };
 
   const over = topics.filter((t) => t.watched > t.want + 0.1).sort((a, b) => (b.watched - b.want) - (a.watched - a.want))[0];
@@ -83,7 +92,7 @@ export default function AlgorithmEditor({ state, steer, upNext, seen, beside, on
         </div>
 
         <p className="text-center text-lg font-semibold leading-snug">{finding}</p>
-        <p className="mt-1 text-center text-xs text-mist">Outline: what you want. Fill: what you&rsquo;ve watched.</p>
+        <p className="mt-1 text-center text-xs text-mist">Outline: wanted. Fill: watched. Yellow: set by you.</p>
         <div data-bubbles>
         <Bubbles topics={topics} raised={raised} enough={enough} editing={frozen?.id ?? null} banTarget={shelf}
           selected={selected} onSelect={select} onOverBan={setOverBan} onWant={want} onBan={ban} />
@@ -104,10 +113,11 @@ export default function AlgorithmEditor({ state, steer, upNext, seen, beside, on
               <div className="w-32 text-center leading-tight">
                 <div className="truncate text-sm font-semibold">{sel.name}</div>
                 <div className="text-xs tabular-nums text-mist">{pct(sel.want)} of your feed</div>
-                {frozen && <div className="text-[11px] text-sun">Tap elsewhere to set</div>}
               </div>
               <button aria-label={`More ${sel.name}`} onClick={() => want(sel.id, sel.want * 1.35 + 0.03)} className="h-11 flex-1 rounded-full bg-sage text-sm font-semibold text-ink active:scale-95">More</button>
-              <button aria-label={`Ban ${sel.name}`} onClick={() => ban(sel.id)} className="h-11 rounded-full px-3 text-sm text-ember">Ban</button>
+              {frozen
+                ? <button aria-label={`Set ${sel.name}`} onClick={() => select(null)} className="h-11 rounded-full bg-sun px-4 text-sm font-semibold text-ink active:scale-95">Set</button>
+                : <button aria-label={`Ban ${sel.name}`} onClick={() => ban(sel.id)} className="h-11 rounded-full px-3 text-sm text-ember">Ban</button>}
             </>
           ) : <p className="text-center text-sm text-mist">Tap a bubble, then drag its dot to resize it.</p>}
         </div>
@@ -124,7 +134,19 @@ export default function AlgorithmEditor({ state, steer, upNext, seen, beside, on
         </ol>
 
         <Slider name="Variety" left="Stick to what I like" right="Surprise me" value={steer.variety} onChange={(variety) => onChange({ variety })} />
-        <Slider name="Learn from" left="What I like and send" right="What I watch" value={steer.learn_from} onChange={(learn_from) => onChange({ learn_from })} />
+        <h3 className={`${label} mt-7`}>Learn from</h3>
+        <div role="radiogroup" aria-label="Learn from" className="mt-2 grid grid-cols-2 gap-2">
+          {LEARN.map((m) => {
+            const on = m.hold ? steer.hold : !steer.hold && steer.learn_from === m.learn_from;
+            return (
+              <button key={m.name} role="radio" aria-checked={on} onClick={() => learn(m)}
+                className={`min-h-16 rounded-2xl border px-3 py-2 text-left active:scale-[.98] ${on ? "border-sage bg-sage/20" : "border-paper/15"}`}>
+                <span className="block text-sm font-semibold">{m.name}</span>
+                <span className="block text-xs leading-snug text-mist">{m.does}</span>
+              </button>
+            );
+          })}
+        </div>
 
         <Rules steer={steer} state={state} onChange={onChange} />
 

@@ -15,7 +15,7 @@ export interface Viewer { steer: Steer; feeds: Partial<Record<RankerName, FeedLo
 
 const key = (userId: string) => `detoks.viewer.v1.${userId}`;
 export const emptySteer = (): Steer => ({
-  less: {}, blocked: [], blocked_subtopics: [], mix: null, mix_since: 0, past_since: 0, variety: 0.5, learn_from: 0, rules: [],
+  less: {}, blocked: [], blocked_subtopics: [], mix: null, mix_since: 0, past_since: 0, variety: 0.5, hold: false, pinned: [], learn_from: 0, rules: [],
 });
 const emptyLog = (): FeedLog => ({ events: [], shown: [] });
 

@@ -5,6 +5,8 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 ## Unreleased
 
 ### Added
+- **Learn from: What I set.** The bubbles alone decide the mix; likes, comments and watching move nothing. The setting is now four buttons, here and on the homepage.
+- Deployed at https://detoks.vercel.app: both services in one Vercel project (`vercel.json`), the API under `/api` (`detoks/serve.py`). Deploy with `vercel deploy --prod` from `main`.
 - After every 20 clips Detoks stops on a set card: time and topics, how well the set matched and how the next compares, three skippable questions (how you feel, which clip you just watched, whether to try another topic), then Take a break or Next 20. The typical feed stays endless.
 - Comments: private notes kept on the device. The feed learns that you commented, never what you wrote.
 - "Not for me" has real buttons and can block just one subtopic. A note says what richer labels would allow.
@@ -35,6 +37,9 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 - Area skills in `.claude/skills/` (`detoks-ranker`, `detoks-web`, `detoks-sim`, `detoks-data`, `detoks-quality`), so a session loads only the docs for its area.
 
 ### Changed
+- Watching no longer moves the mix at all when Detoks learns from "What I like and send" (it used to count a little, so a mix set by hand drifted). Simulation numbers shift again.
+- Topics you set by hand stay where you put them when you set another; the ones you didn't set make room. A Set button ends an edit.
+- The note above the strip appears only when something really changed, and the last real change stays up.
 - Resizing or dragging a bubble no longer moves the others. They hold still until you click off it, then make room with an animation. Up next still updates as you drag.
 - Banned topics stay in sight on an orange shelf under the bubbles: drop a bubble there to ban it, tap it to bring it back.
 - **The viewer's profile lives on their device and the API stores nothing.** `POST /feed` and `POST /recap` take the whole profile and replace every `/sessions` and `/users` endpoint. Visitors who pick the same persona no longer affect each other.
@@ -56,6 +61,8 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 - CLAUDE.md is now a short router to the area skills. Data rules moved to `detoks-data` and the tests-first details to `detoks-quality`.
 
 ### Fixed
+- Bubbles could keep drifting while you held one: the animation was scheduled inside a React state updater, which runs twice in development and left a second animation running. They also settle in about a second instead of three and a half.
+- A resized bubble jumped back to its old size when you went straight to another, and could grow past the canvas over the text above.
 - Liking or commenting on your top topic read "no change" in the strip, because the note compared a score already at its maximum. It now compares the topic's share.
 - A skip counted as a vote for its topic: the second or so before swiping away went into the ranker's watch-time share, so one skip could take a topic from 25% to 70% of Baseline's feed, and the strip read "Skipped Food → more Food". Skipped clips (under 20% watched) now add nothing to preferences or to Baseline's learning, while still counting as time spent. Simulation numbers will shift.
 - CI's typecheck failed on a fresh clone (`Cannot find name 'LayoutProps'`): Next generates those types only during dev or build. `npm run typecheck` runs `next typegen` first; CI, `make test` and the quality skill use it.

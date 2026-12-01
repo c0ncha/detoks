@@ -26,7 +26,8 @@ class Taste:
     blocked: set[int] = field(default_factory=set)       # root_ids the viewer never wants to see
     mix: dict[int, float] | None = None  # topic shares the viewer set by hand; replaces their affinity
     variety: float = 0.5     # 0 = stick to what I like, 1 = surprise me
-    learn_from: float = 0.0  # 0 = what I like, send and comment on; 1 = what I watch
+    hold: bool = False       # True = only what I set: nothing the viewer does moves the mix
+    learn_from: float = 0.0  # otherwise: 0 = what I like, send and comment on; 1 = what I watch
     hidden: set[int] = field(default_factory=set)  # pids that match a rule or a blocked subtopic
     learned: dict[str, Counter[int]] = field(default_factory=dict)  # ranker name -> root_id -> weight
     history: dict[str, dict[int, int]] = field(default_factory=dict)  # ranker name -> pid -> when last shown
