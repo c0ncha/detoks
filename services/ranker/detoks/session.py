@@ -1,6 +1,6 @@
 """Session state: everything a ranker may know about the current viewing session.
 
-The app posts one WatchEvent per video the user leaves (swipe, end of feed). Rankers read derived
+A session is rebuilt for every request from what the device sends (device.py). Rankers read derived
 views of the history (minutes watched, per-category watch time, passive streaks) from here, so
 new signals are added as properties on Session rather than recomputed in each ranker.
 """
@@ -60,6 +60,7 @@ class Session:
     breaks_shown: int = 0
     last_change: str = ""  # plain note of the latest change to what the ranker believes, for the live strip
     last_break_at_minutes: float = 0.0
+    taught_from: int = 0  # events before this index are already baked into a mix the viewer set (device.py)
 
     # ---- derived views -------------------------------------------------------------------
     @property
@@ -90,17 +91,3 @@ class Session:
 
     def record(self, event: WatchEvent) -> None:
         self.events.append(event)
-
-
-class SessionStore:
-    """In-memory store. Swap for a Postgres-backed store with the same methods when we deploy."""
-
-    def __init__(self) -> None:
-        self._sessions: dict[str, Session] = {}
-
-    def add(self, s: Session) -> Session:
-        self._sessions[s.id] = s
-        return s
-
-    def get(self, session_id: str) -> Session | None:
-        return self._sessions.get(session_id)

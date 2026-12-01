@@ -86,7 +86,7 @@ The goal: anyone can open the app, choose or design an algorithm, and see their 
 - Each slider visibly changes Up next.
 - In side by side, one swipe moves both feeds from the same starting profile.
 
-### What blocks this today (measured 2026-11-30 on the 622 clips, with scripted viewers)
+### What blocked this before PR 1 (measured 2026-11-30 on the 622 clips, with scripted viewers)
 
 - Batches of 5 delay a change by 3–7 swipes.
 - Liking every clip of a topic in the first five cards did not raise that topic's count in the next ten, for either ranker, in any case tried. On Detoks, the limit of 3 clips per topic per session hides it.
@@ -100,7 +100,9 @@ The goal: anyone can open the app, choose or design an algorithm, and see their 
 - [x] **Keep each viewer's algorithm on their device** (Nathan). The browser holds the profile and recent session and sends them with each request, so the API stores nothing. Visitors are isolated with no database, and the viewer owns a profile they can take with them (docs/background.md: users return to harmful platforms partly because their data can't move). Considered: server sessions on one always-on instance. Trade-off: a profile doesn't follow you between devices.
 - [x] **Host both apps on Vercel, without GCP if possible** (Nathan). Considered: Cloud Run, which needs a non-education billing account. A passcode protects the app because the dataset has no license.
 - [x] **Label the 622 clips with an LLM from their text** (Nathan): title, tags and transcript → English caption, subtopic, keywords, harm labels, and whether friends could do it together. Derived labels stay in private storage, not this repo.
-- [ ] **Replace the per-session topic limit (proposed)** with one that applies over a short window and loosens for topics the viewer turned up.
+- [x] **Replace the per-session topic limit** with at most 2 of any 5 clips in a row, loosened for topics the viewer turned up.
+- [x] **Calibrate Detoks** (2026-11-30): the served mix follows the believed mix, so the strip and bubbles show what you get. Without it, a topic set to 85% got 2 of 5 clips. Autopilot watching halves a topic's share at most, unless the viewer set the mix by hand.
+- [x] **Damp a single action** (2026-11-30): this session's watching and likes are weighed against a small prior (`PRIOR_SECONDS`, `PRIOR_ACTIONS`), for both rankers. Before, one clip counted as 100% of the session, which made Baseline collapse onto a topic after one view and would have made the bubbles lurch. Simulation numbers from before this change are not comparable.
 - [x] **Everything in Your algorithm (bubbles, sliders, rules, bans) affects Detoks only** (Nathan). The typical feed is what TikTok would show you, and it has no such controls. This replaces the earlier rule that both rankers honor viewer feedback, so describe the side by side as *a feed you can steer vs. one you can't*, not as objectives alone.
 
 ### Build order

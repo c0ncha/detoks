@@ -13,12 +13,13 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 |---|---|
 | `catalog.py` | `Video`, `Catalog` (loads `data/processed/`; can be built in memory for tests) |
 | `users.py` | `UserProfile` (long-run topic `affinity`, parent controls), scenario `PERSONAS`, dataset users |
-| `session.py` | `WatchEvent`, `Session` (events, served pids, derived signals), `SessionStore` |
-| `taste.py` | `Taste`: the viewer's explicit feedback (shared) + learned weights per ranker, persistent across sessions; `TasteStore` |
+| `session.py` | `WatchEvent`, `Session` (events, served pids, derived signals). Rebuilt for every request |
+| `device.py` | `DeviceIn`, the profile the viewer's device sends, and `build_session`, which replays it into a `Session` |
+| `taste.py` | `Taste`: steering (less, blocked, `mix`), learned weights per ranker, history. The device stores it all |
 | `rankers/base.py` | `Ranker` interface, `RankContext`, `Term`, `Ranked`, `FeedPolicy` (`EndlessFeed`, `FiniteDailyFeed`) |
 | `rankers/signals.py` | `session_preference` (affinity + session + taste), `mmr_rerank` |
 | `rankers/baseline.py`, `rankers/detoks.py` | The two rankers |
-| `feed.py` | `next_batch` (policy → candidates → rank → record served; returns a `Decision`: pool counts, full ranking, raw-score ranks), `preview` (same decision, serves nothing; `GET /sessions/{id}/preview`) and `record` (event → session + `ranker.learn`) |
+| `feed.py` | `plan` (policy → candidates → rank; changes nothing; returns a `Decision`), `next_batch` (plan + mark served; the sim uses it) and `record` (event → session + `ranker.learn`) |
 | `metrics.py` | `session_summary`, `entropy` (recap + sim) |
 | `api.py` | FastAPI app factory `create_app(catalog, users, clip_dir, clip_url)` |
 | `clips.py` | Where clips play from: local route (default), CDN prefix, or signed R2 links (`DETOKS_CLIPS=r2`) |
@@ -27,14 +28,17 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 
 - `rank(user, session, candidates) -> list[Ranked]` orders; `candidates()` decides eligibility (`playable()` drops blocked topics); `policy.status(session)` decides ok / break / ended. Keep these three separate — a feature belongs to exactly one.
 - `Ranked.reasons`: term → weighted contribution, and **they sum to `score`**. Diagnostics that aren't part of the sum use a `rerank.` prefix. The app's "Why this" and future ablations rely on this.
-- `Ranker.candidates` excludes clips this ranker showed the viewer before (`Taste.history`, recorded in `feed.next_batch`), so tests comparing two viewers must give both the same history; see `test_learning.py`'s control viewer. e2e tests reset every persona's taste before each test (`apps/web/e2e/fixtures.ts`).
+- **The API stores nothing.** `POST /feed` and `POST /recap` are pure functions of `DeviceIn`, so any instance can answer and two visitors can't affect each other. Never add server-side viewer state. Clips left out of `shown` can be picked again; that is how edits show on the next swipe. API tests use `tests/device.py` (`Device`) to play the device.
+- **Steering affects only rankers with `steerable = True`** (Detoks). `build_session` drops it for the rest, so Baseline stays a feed you can't edit. Describe compare mode as a feed you can steer vs. one you can't.
+- **Detoks is calibrated**: `target_mix` makes the served mix follow `preferences`, so the strip and the bubbles show what you get. A `mix` set by hand replaces affinity and everything learned before it (`Session.taught_from`), and loosens the topic cap for topics the viewer turned up.
+- `Ranker.candidates` excludes clips this ranker showed the viewer in earlier feeds (`Taste.history`), so tests comparing two viewers must give both the same history (see `test_learning.py`'s control).
 - `Decision` is what "Behind the scenes" shows; it's computed in `feed.decide` for every ranker, so a new ranker gets it for free. `score_rank` vs `position` is how the app shows a rerank moving clips; keep `rank()` returning the full ranking, not just the top n.
-- `preferences(user, session)` is the single source of a ranker's topic beliefs: `rank()` uses it and `GET /sessions/{id}/state` shows it live. Don't compute preferences a second way for display.
+- `preferences(user, session)` is the single source of a ranker's topic beliefs: `rank()` uses it and the `state` in each answer shows it. Don't compute preferences a second way for display.
 - `Session.last_change` is a note derived from the *measured* change in `preferences` (in `feed.record`) or from feedback — never a canned message, so the live strip can't claim an effect that didn't happen.
 - `Ranked.why`: one plain sentence for the viewer from `Ranker.explain`. Be honest about the objective — Baseline says it predicts watch time. The project's argument depends on the demo not misrepresenting either ranker.
 - Rankers are shared across requests and threads: **never store per-request state on `self`**. Put per-call values in `RankContext` (`ctx.pref`, `ctx.extras`).
-- Each ranker learns from its own objective via `learn(learned, event)`: Baseline from watch time, Detoks only from deliberate choices (likes, sends, comments) — never from passive watching (a test pins this). Learned weights persist per viewer per ranker in `Taste.learned` and add to affinity. Explicit feedback in `Taste` is honored by both, so differences come from objectives, not withheld controls.
-- Watch events enter through `feed.record(ranker, session, event)` so learning can't be skipped. (The simulation calls `Session.record` directly and starts a fresh `Taste` each day; its drift model is `SimUser.end_of_day`.)
+- Each ranker learns from its own objective via `learn(learned, event)`: Baseline from watch time, Detoks only from deliberate choices (likes, sends, comments), never from passive watching (a test pins this).
+- Watch events enter through `feed.record`; only the newest one is measured for `last_change`. (The simulation calls `Session.record` directly and starts a fresh `Taste` each day; its drift model is `SimUser.end_of_day`.)
 
 ## Adding things
 

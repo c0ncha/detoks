@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Decision, type FeedbackKind, type FeedItem, type FeedStatus, type RankerName, type RankerState, type Recap, type WatchEventIn } from "@/lib/api";
+import { api, type Decision, type DeviceBody, type FeedbackKind, type FeedItem, type FeedStatus, type RankerName, type RankerState, type Recap, type WatchEventIn } from "@/lib/api";
+import { applyFeedback, clearViewer, emptySteer, loadLog, loadViewer, saveLog, saveSteer, type FeedLog } from "@/lib/viewer";
 import BehindTheScenes from "./BehindTheScenes";
 import HorizonProgress from "./HorizonProgress";
 import VideoCard from "./VideoCard";
@@ -9,7 +10,7 @@ import { YourFeedPanel, YourFeedStrip } from "./YourFeed";
 
 type Row =
   | { kind: "video"; key: string; item: FeedItem; decision?: Decision }
-  | { kind: "break"; key: string; message: string }
+  | { kind: "break"; key: string; message: string; minutes: number }
   | { kind: "end"; key: string; status: FeedStatus };
 
 interface Props {
@@ -24,15 +25,32 @@ interface Props {
   onCloseBehindScenes?: () => void;
 }
 
-const BATCH = 5;
+const AHEAD = 5; // clips asked for beyond the ones kept
+
+const pidsOf = (rows: Row[]) => rows.flatMap((r) => (r.kind === "video" ? [r.item.pid] : []));
+
+/** `kept` followed by a new answer. Cards that didn't change keep their identity, so their video doesn't reload. */
+function merge(prev: Row[], kept: Row[], items: FeedItem[], status: FeedStatus, decision: Decision | null): Row[] {
+  const rows: Row[] = [...kept];
+  if (status.state === "break") rows.push({ kind: "break", key: `break-${rows.length}`, message: status.message, minutes: status.minutes_watched });
+  for (const item of items) {
+    const before = prev[rows.length];
+    const same = before?.kind === "video" && before.item.pid === item.pid;
+    rows.push({ kind: "video", key: `v-${item.pid}-${rows.length}`, item: same ? before.item : item, decision: decision ?? undefined });
+  }
+  if (status.state === "ended" || items.length === 0) rows.push({ kind: "end", key: "end", status });
+  return rows;
+}
 
 /**
- * A vertical swipe feed bound to one ranker session. The server decides what comes next and whether the feed
- * continues (ok), pauses for a break card (break) or stops (ended); this component only renders that and reports
- * watch events. New card types (e.g. a challenge prompt) go in `Row` and the render switch below.
+ * A vertical swipe feed for one viewer and one ranker. The device holds the profile (lib/viewer.ts) and asks the API
+ * what comes next; the API stores nothing. After every action the clips the viewer hasn't reached are picked again:
+ *   a like, send or edit   keeps only the clip on screen, so the change shows on the next swipe
+ *   watching or skipping   also keeps the next clip, which is already loaded, so swiping stays smooth
+ * New card types (e.g. a challenge prompt) go in `Row`, merge() and the render switch below.
  */
 export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize, header, behindScenes, onCloseBehindScenes }: Props) {
-  // Parents remount Feed (via `key`) to start a new session; see FeedPage/ComparePage.
+  // Parents remount Feed (via `key`) to start a new feed; see FeedPage/ComparePage.
   const [rows, setRows] = useState<Row[]>([]);
   const [active, setActive] = useState(0);
   const [muted, setMuted] = useState(true);
@@ -40,88 +58,69 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
   const [feedTotal, setFeedTotal] = useState<number | null>(null); // finite feeds only
   const [rankerState, setRankerState] = useState<RankerState | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [preview, setPreview] = useState<Decision | null>(null);
-  const showInsight = useRef(false);
-  const session = useRef<string | null>(null);
-  const rowCount = useRef(0);
-  const loading = useRef(false);
-  const ended = useRef(false);
+  const [upNext, setUpNext] = useState<Decision | null>(null);
   const container = useRef<HTMLDivElement>(null);
-  const pendingEvents = useRef<Promise<unknown>>(Promise.resolve());
 
-  useEffect(() => { rowCount.current = rows.length; }, [rows.length]);
+  // The source of truth for async work; state above only mirrors what's rendered.
+  const rowsRef = useRef<Row[]>([]);
+  const activeRef = useRef(0);
+  const asked = useRef(0);                     // number of the latest request; older answers are dropped
+  const past = useRef<FeedLog>({ events: [], shown: [] });             // earlier feeds
+  const log = useRef<{ key: string; event: WatchEventIn }[]>([]);      // this feed, one entry per card
+  const reachedPids = useRef<number[]>([]);
+  const steer = useRef(emptySteer());
+  const lastBreak = useRef(0);
 
-  const endFeed = useCallback((sid: string, status: FeedStatus, afterIndex?: number) => {
-    ended.current = true;
-    setRows((prev) => {
-      const kept = afterIndex === undefined ? prev : prev.slice(0, afterIndex + 1);
-      return [...kept.filter((r) => r.kind !== "end"), { kind: "end", key: `end-${sid}`, status }];
-    });
+  const show = useCallback((next: Row[]) => {
+    rowsRef.current = next;
+    setRows(next);
   }, []);
 
-  // The recap must include every watch event, so it waits for the ones still in flight.
-  const loadRecap = useCallback(async (): Promise<Recap | null> => {
-    const sid = session.current;
-    if (!sid) return null;
-    await pendingEvents.current;
-    return api.recap(sid).catch(() => null);
-  }, []);
+  const body = useCallback((shown: number[]): DeviceBody => ({
+    user_id: userId, ranker, n: AHEAD, past: past.current.events, history: past.current.shown,
+    events: log.current.map((l) => l.event), shown, last_break_minutes: lastBreak.current,
+    daily_cap_minutes: dailyCapMinutes, feed_size: feedSize, steer: steer.current,
+  }), [userId, ranker, dailyCapMinutes, feedSize]);
 
-  // Re-read what the ranker believes (and, with Behind the scenes open, what it would pick now).
-  // Called after anything that can change it: new batches, events, feedback, reset.
-  const refreshState = useCallback(async () => {
-    const sid = session.current;
-    if (!sid) return;
-    const [state, next] = await Promise.all([
-      api.state(sid).catch(() => null),
-      showInsight.current ? api.preview(sid).catch(() => null) : Promise.resolve(undefined),
-    ]);
-    setRankerState(state);
-    if (next !== undefined) setPreview(next);
-  }, []);
+  const persist = useCallback(() => saveLog(userId, ranker, {
+    events: [...past.current.events, ...log.current.map((l) => l.event)],
+    shown: [...past.current.shown, ...reachedPids.current],
+  }), [userId, ranker]);
 
-  useEffect(() => {
-    showInsight.current = !!behindScenes;
-    if (behindScenes) refreshState();
-  }, [behindScenes, refreshState]);
-
-  const loadMore = useCallback(async () => {
-    const sid = session.current;
-    if (!sid || loading.current || ended.current) return;
-    loading.current = true;
+  /** Ask what comes after the clip on screen, keeping `ahead` already-loaded clips past it. */
+  const replan = useCallback(async (ahead: 0 | 1, feedback?: DeviceBody["feedback"]): Promise<string> => {
+    const id = ++asked.current;
+    const from = activeRef.current;
+    // A break card is never kept on its own: it would be left dangling, so it's re-offered by the answer instead.
+    const extra = ahead && rowsRef.current[from + 1]?.kind === "video" ? 1 : 0;
+    const kept = rowsRef.current.slice(0, from + 1 + extra).filter((r) => r.kind !== "end");
     try {
-      const { items, status, decision } = await api.next(sid, BATCH);
-      setFeedTotal(status.feed_size);
-      if (status.state === "ended" || items.length === 0) {
-        endFeed(sid, status);
-        return;
-      }
-      setRows((prev) => [
-        ...prev,
-        ...(status.state === "break" ? [{ kind: "break" as const, key: `break-${prev.length}`, message: status.message }] : []),
-        ...items.map((item) => ({ kind: "video" as const, key: `v-${item.pid}-${prev.length}`, item, decision: decision ?? undefined })),
-      ]);
-      if (showInsight.current) refreshState(); // serving a batch changes what's left to pick
+      const answer = await api.feed({ ...body(pidsOf(kept)), feedback });
+      // Every swipe and action asks again, so a superseded answer may be about cards the viewer has already
+      // swiped past. Applying it would replace the clip they're on.
+      if (id !== asked.current) return answer.message;
+      const overTime = answer.status.state === "ended" && answer.status.reason === "time_cap";
+      show(merge(rowsRef.current, overTime ? kept.slice(0, from + 1) : kept, answer.items, answer.status, answer.decision));
+      setFeedTotal(answer.status.feed_size);
+      setRankerState(answer.state);
+      setUpNext(answer.decision);
+      setError(null);
+      return answer.message;
     } catch (e) {
-      setError(String(e));
-    } finally {
-      loading.current = false;
+      if (id === asked.current) setError(String(e));
+      return "";
     }
-  }, [endFeed, refreshState]);
+  }, [body, show]);
 
   useEffect(() => {
-    let cancelled = false;
-    api.createSession({ user_id: userId, ranker, daily_cap_minutes: dailyCapMinutes, feed_size: feedSize })
-      .then((r) => {
-        if (cancelled) return;
-        session.current = r.session_id;
-        return loadMore().then(refreshState);
-      })
-      .catch((e) => setError(String(e)));
-    return () => { cancelled = true; };
-  }, [userId, ranker, dailyCapMinutes, feedSize, loadMore, refreshState]);
+    past.current = loadLog(userId, ranker);
+    steer.current = { ...loadViewer(userId).steer, mix_since: 0 };
+    replan(0);
+    const requests = asked;
+    return () => { requests.current++; }; // drop answers that arrive after unmount
+  }, [userId, ranker, replan]);
 
-  // Track which card is on screen, and prefetch when the user is two cards from the end.
+  // Track which card is on screen.
   useEffect(() => {
     const root = container.current;
     if (!root) return;
@@ -129,46 +128,53 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
       (entries) => entries.forEach((e) => {
         if (!e.isIntersecting) return;
         const i = Number((e.target as HTMLElement).dataset.index);
+        const row = rowsRef.current[i];
+        const moved = activeRef.current !== i;
+        activeRef.current = i;
         setActive(i);
-        if (i >= rowCount.current - 2) loadMore();
+        if (row?.kind === "break") lastBreak.current = row.minutes; // offered until it's reached
+        const reached = pidsOf(rowsRef.current.slice(0, i + 1));
+        if (reached.length > reachedPids.current.length) {
+          reachedPids.current = reached;
+          persist();
+        }
+        if (moved) replan(1);
       }),
       { root, threshold: 0.6 },
     );
     root.querySelectorAll("[data-index]").forEach((el) => obs.observe(el));
     return () => obs.disconnect();
-  }, [rows, loadMore]);
+  }, [rows, replan, persist]);
 
-  const onLeave = useCallback(async (index: number, e: WatchEventIn) => {
-    const sid = session.current;
-    if (!sid) return;
-    const sent = api.event(sid, e).catch(() => null);
-    pendingEvents.current = pendingEvents.current.then(() => sent);
-    const status = await sent;
-    refreshState();
-    // A user-set time cap can end the feed mid-batch: drop the unwatched cards that were already loaded.
-    if (status?.state === "ended" && !ended.current) endFeed(sid, status, index);
-  }, [endFeed, refreshState]);
+  const onReport = useCallback((rowKey: string, event: WatchEventIn, when: "action" | "leave") => {
+    const i = log.current.findIndex((l) => l.key === rowKey);
+    if (i >= 0) log.current.splice(i, 1); // one entry per card; the newest report goes last
+    log.current.push({ key: rowKey, event });
+    persist();
+    replan(when === "action" ? 0 : 1);
+  }, [persist, replan]);
+
+  // The recap covers every watch event: the log is updated synchronously as the last card is left.
+  const loadRecap = useCallback(async (): Promise<Recap | null> =>
+    api.recap(body(reachedPids.current)).catch(() => null), [body]);
+
+  const onFeedback = useCallback(async (item: FeedItem, kind: FeedbackKind) => {
+    steer.current = applyFeedback(steer.current, kind, item.root_id);
+    saveSteer(userId, steer.current);
+    return replan(0, { pid: item.pid, kind });
+  }, [userId, replan]);
+
+  const resetTaste = useCallback(async () => {
+    clearViewer(userId);
+    past.current = { events: [], shown: [] };
+    log.current = [];
+    steer.current = emptySteer();
+    await replan(0);
+  }, [userId, replan]);
 
   // Videos reached so far, counting the one on screen; the whole day once the end card is reached.
   const atEnd = rows[active]?.kind === "end";
   const reached = atEnd ? feedTotal ?? 0 : rows.slice(0, active + 1).filter((r) => r.kind === "video").length;
-
-  const onFeedback = useCallback(async (index: number, item: FeedItem, kind: FeedbackKind) => {
-    const sid = session.current;
-    if (!sid) return "";
-    const res = await api.feedback(sid, item.pid, kind);
-    // Already-loaded cards of a blocked topic are dropped too; the server excludes it from now on.
-    if (kind === "none") {
-      setRows((prev) => prev.filter((r, i) => i <= index || r.kind !== "video" || r.item.category !== item.category));
-    }
-    refreshState();
-    return res.message;
-  }, [refreshState]);
-
-  const resetTaste = useCallback(async () => {
-    await api.resetTaste(userId);
-    refreshState();
-  }, [userId, refreshState]);
 
   const activeRow = rows[active];
   const phone = (
@@ -191,8 +197,8 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
           <div key={row.key} data-index={i} className="h-full w-full snap-start snap-always">
             {row.kind === "video" && (
               <VideoCard item={row.item} active={i === active} muted={muted}
-                onToggleMute={() => setMuted((m) => !m)} onLeave={(e) => onLeave(i, e)}
-                onFeedback={(k) => onFeedback(i, row.item, k)} />
+                onToggleMute={() => setMuted((m) => !m)} onReport={(e, when) => onReport(row.key, e, when)}
+                onFeedback={ranker === "detoks" ? (k) => onFeedback(row.item, k) : undefined} />
             )}
             {row.kind === "break" && <BreakCard message={row.message} />}
             {row.kind === "end" && <EndCard status={row.status} active={i === active} loadRecap={loadRecap} />}
@@ -208,7 +214,7 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
     <div className="flex h-full justify-center lg:gap-8">
       <div className="h-full w-full max-w-md">{phone}</div>
       {behindScenes && (
-        <BehindTheScenes ranker={ranker} preview={preview} hiddenTopics={rankerState?.blocked ?? []}
+        <BehindTheScenes ranker={ranker} upNext={upNext} hiddenTopics={rankerState?.blocked ?? []}
           item={activeRow?.kind === "video" ? activeRow.item : undefined}
           decision={activeRow?.kind === "video" ? activeRow.decision : undefined}
           onClose={() => onCloseBehindScenes?.()} />

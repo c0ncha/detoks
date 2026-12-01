@@ -1,56 +1,32 @@
 """Ranking API. Run: uvicorn detoks.api:app --reload --port 8000  (or `make ranker`).
 
-Flow for one feed:
-  POST /sessions                    {user_id, ranker}             -> session_id
-  GET  /sessions/{id}/next?n=5                                    -> items + feed status (ok | break | ended)
-  POST /sessions/{id}/events        one per video the user leaves -> feed status
-  GET  /sessions/{id}/recap                                       -> end-of-feed summary
-  GET  /sessions/{id}/preview                                     -> what it would pick now (changes nothing)
+  POST /feed    the device's profile (device.py)  -> the next clips, feed status, and what the ranker believes
+  POST /recap   the same body                     -> end-of-feed summary
+Both are pure: the API stores nothing about a viewer, so any instance can answer any request.
 Interactive docs at /docs.
 """
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from . import clips, config
 from .catalog import Catalog
-from .feed import Decision, next_batch, preview, record
+from .device import DeviceIn, build_session
+from .feed import Decision, plan
 from .harm import HARM_LABELS
 from .metrics import session_summary
 from .rankers import FeedStatus, Ranked, make_rankers
-from .session import Session, SessionSettings, SessionStore, WatchEvent
-from .taste import FEEDBACK_MESSAGES, FEEDBACK_NOTES, TasteStore
+from .session import Session
+from .taste import FEEDBACK_MESSAGES
 from .users import PERSONAS, UserProfile, load_dataset_users
 
 
 # ---- request / response models --------------------------------------------------------------
-class CreateSession(BaseModel):
-    user_id: str = Field(examples=["bob"])
-    ranker: str = Field(examples=["detoks"])
-    daily_cap_minutes: float | None = None
-    feed_size: int | None = None
-
-
-class EventIn(BaseModel):
-    pid: int
-    watch_seconds: float = Field(ge=0)
-    liked: bool = False
-    shared: bool = False
-    commented: bool = False
-    hated: bool = False
-
-
-class FeedbackIn(BaseModel):
-    pid: int
-    kind: Literal["less", "undo_less", "none", "undo_none"]
-
-
 class StatusOut(BaseModel):
     state: str
     reason: str
@@ -65,6 +41,7 @@ class ItemOut(BaseModel):
     pid: int
     clip_url: str
     title: str
+    root_id: int
     category: str
     duration: float
     score: float
@@ -99,10 +76,27 @@ class DecisionOut(BaseModel):
     served_before: int
 
 
-class BatchOut(BaseModel):
+class TopicOut(BaseModel):
+    root_id: int
+    category: str
+    share: float
+
+
+class StateOut(BaseModel):
+    """What the ranker believes right now."""
+    ranker: str
+    topics: list[TopicOut]  # strongest first; shares sum to 1
+    less: list[str]
+    blocked: list[str]
+    last_change: str        # measured, e.g. "Liked Food → more Food"
+
+
+class FeedOut(BaseModel):
     items: list[ItemOut]
     status: StatusOut
-    decision: DecisionOut | None = None
+    decision: DecisionOut | None  # None once the feed has ended
+    state: StateOut
+    message: str                  # confirms the feedback button just pressed; "" otherwise
 
 
 class UserOut(BaseModel):
@@ -142,23 +136,32 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
     catalog = catalog or Catalog.load()
     users = {**load_dataset_users(), **PERSONAS} if users is None else users
     rankers = make_rankers(catalog)
-    store = SessionStore()
-    tastes = TasteStore()
 
     app = FastAPI(title="Detoks ranker", version="0.1.0")
     app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_origin_regex=config.CORS_ORIGIN_REGEX,
                        allow_methods=["*"], allow_headers=["*"])
 
-    def get_session(session_id: str) -> Session:
-        s = store.get(session_id)
-        if s is None:
-            raise HTTPException(404, f"unknown session {session_id}")
-        return s
+    def session_for(body: DeviceIn) -> Session:
+        if body.ranker not in rankers:
+            raise HTTPException(400, f"ranker must be one of {sorted(rankers)}")
+        if body.user_id not in users:
+            raise HTTPException(404, f"unknown user {body.user_id}")
+        return build_session(body, users[body.user_id], rankers[body.ranker])
+
+    def state(s: Session) -> StateOut:
+        prefs = {c: p for c, p in rankers[s.ranker].preferences(s.user, s).items() if c not in s.taste.blocked}
+        total = sum(prefs.values()) or 1.0
+        name = catalog.category_names
+        topics = sorted((TopicOut(root_id=c, category=name.get(c, f"Category {c}"), share=round(p / total, 4))
+                         for c, p in prefs.items()), key=lambda t: -t.share)
+        return StateOut(ranker=s.ranker, topics=topics,
+                        less=sorted(name.get(c, str(c)) for c, n in s.taste.less.items() if n > 0),
+                        blocked=sorted(name.get(c, str(c)) for c in s.taste.blocked), last_change=s.last_change)
 
     def item(r: Ranked, request: Request) -> ItemOut:
         v = r.video
         url = clip_url(v.pid) if clip_url else str(request.url_for("clip", pid=v.pid))
-        return ItemOut(pid=v.pid, clip_url=url, title=v.caption, category=v.category,
+        return ItemOut(pid=v.pid, clip_url=url, title=v.caption, root_id=v.root_id, category=v.category,
                        duration=v.duration, score=round(r.score, 4), reasons=r.reasons, why=r.why, harm=v.harm, flagged=v.flagged)
 
     @app.get("/health")
@@ -181,80 +184,19 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
         rest = sorted((u for uid, u in users.items() if uid not in PERSONAS), key=lambda u: u.user_id)
         return out + [_user(u) for u in rest[:dataset_users]]
 
-    @app.post("/sessions")
-    def create_session(body: CreateSession) -> dict:
-        if body.ranker not in rankers:
-            raise HTTPException(400, f"ranker must be one of {sorted(rankers)}")
-        if body.user_id not in users:
-            raise HTTPException(404, f"unknown user {body.user_id}")
-        s = store.add(Session(users[body.user_id], body.ranker,
-                              SessionSettings(body.daily_cap_minutes, body.feed_size),
-                              taste=tastes.get(body.user_id)))
-        return {"session_id": s.id, "ranker": s.ranker, "user": _user(s.user)}
+    @app.post("/feed", response_model=FeedOut)
+    def feed(body: DeviceIn, request: Request) -> FeedOut:
+        s = session_for(body)
+        batch = plan(rankers[s.ranker], s, body.n)
+        fb, message = body.feedback, ""
+        if fb and rankers[s.ranker].steerable and fb.pid in catalog:
+            message = FEEDBACK_MESSAGES[fb.kind].format(cat=catalog.get(fb.pid).category)
+        return FeedOut(items=[item(r, request) for r in batch.items], status=_status(batch.status),
+                       decision=_decision(batch.decision) if batch.decision else None, state=state(s), message=message)
 
-    @app.get("/sessions/{session_id}/next", response_model=BatchOut)
-    def next_items(session_id: str, request: Request, n: int = 5) -> BatchOut:
-        s = get_session(session_id)
-        batch = next_batch(rankers[s.ranker], s, n)
-        return BatchOut(items=[item(r, request) for r in batch.items], status=_status(batch.status),
-                        decision=_decision(batch.decision) if batch.decision else None)
-
-    @app.get("/sessions/{session_id}/preview", response_model=DecisionOut | None)
-    def preview_next(session_id: str, n: int = 5) -> DecisionOut | None:
-        """What the ranker would pick if asked right now, without serving anything. Null once the feed ended."""
-        s = get_session(session_id)
-        d = preview(rankers[s.ranker], s, n)
-        return _decision(d) if d else None
-
-    @app.post("/sessions/{session_id}/events", response_model=StatusOut)
-    def post_event(session_id: str, body: EventIn) -> StatusOut:
-        s = get_session(session_id)
-        if body.pid not in catalog:
-            raise HTTPException(404, f"unknown video {body.pid}")
-        v = catalog.get(body.pid)
-        record(rankers[s.ranker], s, WatchEvent(pid=v.pid, root_id=v.root_id, duration=v.duration,
-                                              **body.model_dump(exclude={"pid"})), v.category)
-        return _status(rankers[s.ranker].policy.status(s))
-
-    @app.post("/sessions/{session_id}/feedback")
-    def post_feedback(session_id: str, body: FeedbackIn) -> dict:
-        """'Show less of this' / 'No videos like this' (and their undos) for the video's topic."""
-        s = get_session(session_id)
-        if body.pid not in catalog:
-            raise HTTPException(404, f"unknown video {body.pid}")
-        v = catalog.get(body.pid)
-        s.taste.apply(body.kind, v.root_id)
-        s.last_change = FEEDBACK_NOTES[body.kind].format(cat=v.category)
-        return {"kind": body.kind, "category": v.category, "message": FEEDBACK_MESSAGES[body.kind].format(cat=v.category)}
-
-    @app.get("/sessions/{session_id}/state")
-    def state(session_id: str) -> dict:
-        """What the ranker believes right now: topic shares (strongest first), feedback, and the last change."""
-        s = get_session(session_id)
-        prefs = {c: p for c, p in rankers[s.ranker].preferences(s.user, s).items() if c not in s.taste.blocked}
-        total = sum(prefs.values()) or 1.0
-        name = catalog.category_names
-        topics = sorted(({"root_id": c, "category": name.get(c, f"Category {c}"), "share": round(p / total, 4)}
-                         for c, p in prefs.items()), key=lambda t: -t["share"])
-        return {
-            "ranker": s.ranker,
-            "topics": topics,
-            "less": sorted(name.get(c, str(c)) for c, n in s.taste.less.items() if n > 0),
-            "blocked": sorted(name.get(c, str(c)) for c in s.taste.blocked),
-            "last_change": s.last_change,
-        }
-
-    @app.delete("/users/{user_id}/taste")
-    def reset_taste(user_id: str) -> dict:
-        """'Reset what Detoks learned': clears feedback and learned weights for this viewer."""
-        if user_id not in users:
-            raise HTTPException(404, f"unknown user {user_id}")
-        tastes.reset(user_id)
-        return {"ok": True}
-
-    @app.get("/sessions/{session_id}/recap")
-    def recap(session_id: str) -> dict:
-        s = get_session(session_id)
+    @app.post("/recap")
+    def recap(body: DeviceIn) -> dict:
+        s = session_for(body)
         return {"ranker": s.ranker, "user": s.user.display_name, **session_summary(s, catalog)}
 
     @app.get("/clips/{pid}.mp4", name="clip")

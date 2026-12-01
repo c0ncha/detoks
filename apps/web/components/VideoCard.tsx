@@ -12,47 +12,44 @@ interface Props {
   active: boolean;
   muted: boolean;
   onToggleMute: () => void;
-  // Called each time the user leaves this card, with what happened since they arrived.
-  onLeave: (e: WatchEventIn) => void;
-  // "Not for me" feedback on this video's topic; resolves to the confirmation message.
-  onFeedback: (kind: FeedbackKind) => Promise<string>;
+  // Everything that has happened on this card so far. Called on each action ("action", so a like takes effect before
+  // the viewer swipes) and when they leave ("leave"). Each call replaces the card's previous report.
+  onReport: (e: WatchEventIn, when: "action" | "leave") => void;
+  // "Not for me" feedback on this video's topic; resolves to the confirmation message. Absent = can't be steered.
+  onFeedback?: (kind: FeedbackKind) => Promise<string>;
 }
 
-/** One full-height clip. Plays while active and reports watch time and actions when the user swipes away. */
-export default function VideoCard({ item, active, muted, onToggleMute, onLeave, onFeedback }: Props) {
+/** One full-height clip. Plays while active; reports actions as they happen and watch time when the user swipes away. */
+export default function VideoCard({ item, active, muted, onToggleMute, onReport, onFeedback }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
-  const watched = useRef(0);       // seconds played since this card became active (loops count)
+  const watched = useRef(0);       // seconds played on this card (loops and return visits count)
   const lastTime = useRef(0);
   const [liked, setLiked] = useState(false);
   const [shared, setShared] = useState(false);
   const [showWhy, setShowWhy] = useState(false);
   const [showNotForMe, setShowNotForMe] = useState(false);
   const actions = useRef({ liked: false, shared: false });
-  const reported = useRef({ liked: false, shared: false });
-  const onLeaveRef = useRef(onLeave);
-  useEffect(() => { onLeaveRef.current = onLeave; });
+  const onReportRef = useRef(onReport);
+  useEffect(() => { onReportRef.current = onReport; });
+  const report = (when: "action" | "leave") => onReportRef.current({
+    pid: item.pid, watch_seconds: Math.round(watched.current * 10) / 10, ...actions.current,
+  }, when);
+  const reportRef = useRef(report);
+  useEffect(() => { reportRef.current = report; });
 
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
-    const a = actions.current; // mutated in place by toggle(), never replaced
+    const a = actions.current; // mutated in place by act(), never replaced
     if (active) {
-      watched.current = 0;
+      const from = watched.current;
       lastTime.current = v.currentTime;
       v.play().catch(() => {});
       return () => {
         v.pause();
-        const r = reported.current;
-        const acted = (a.liked && !r.liked) || (a.shared && !r.shared);
         // Below 0.3 s with no action is almost always React StrictMode's dev-only double effect, not a real view.
-        if (watched.current < 0.3 && !acted) return;
-        onLeaveRef.current({
-          pid: item.pid,
-          watch_seconds: Math.round(watched.current * 10) / 10,
-          liked: a.liked && !r.liked,
-          shared: a.shared && !r.shared,
-        });
-        reported.current = { ...a };
+        if (watched.current - from < 0.3 && !a.liked && !a.shared) return;
+        reportRef.current("leave");
       };
     }
   }, [active, item.pid]);
@@ -80,15 +77,17 @@ export default function VideoCard({ item, active, muted, onToggleMute, onLeave, 
   };
   const onVideoDoubleClick = () => {
     if (tapTimer.current) { clearTimeout(tapTimer.current); tapTimer.current = null; }
-    actions.current.liked = true;
-    setLiked(true);
+    act("liked", true, setLiked);
     setBurst((b) => b + 1);
   };
 
-  const toggle = (key: "liked" | "shared", set: (b: boolean) => void) => {
-    actions.current[key] = !actions.current[key];
-    set(actions.current[key]);
+  const act = (key: "liked" | "shared", on: boolean, set: (b: boolean) => void) => {
+    if (actions.current[key] === on) return;
+    actions.current[key] = on;
+    set(on);
+    report("action");
   };
+  const toggle = (key: "liked" | "shared", set: (b: boolean) => void) => act(key, !actions.current[key], set);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-ink">
@@ -140,16 +139,18 @@ export default function VideoCard({ item, active, muted, onToggleMute, onLeave, 
         <RailButton label="Why this" onClick={() => setShowWhy(true)}>
           <Info />
         </RailButton>
-        <RailButton label="Not for me" onClick={() => setShowNotForMe(true)}>
-          <NotForMe />
-        </RailButton>
+        {onFeedback && (
+          <RailButton label="Not for me" onClick={() => setShowNotForMe(true)}>
+            <NotForMe />
+          </RailButton>
+        )}
         <RailButton label={muted ? "Unmute" : "Mute"} onClick={onToggleMute}>
           <Sound filled={!muted} />
         </RailButton>
       </div>
 
       {showWhy && <WhySheet item={item} onClose={() => setShowWhy(false)} />}
-      {showNotForMe && <NotForMeSheet topic={item.category} onChoose={onFeedback} onClose={() => setShowNotForMe(false)} />}
+      {showNotForMe && onFeedback && <NotForMeSheet topic={item.category} onChoose={onFeedback} onClose={() => setShowNotForMe(false)} />}
     </div>
   );
 }

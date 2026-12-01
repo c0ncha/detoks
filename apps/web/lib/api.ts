@@ -23,6 +23,7 @@ export interface FeedItem {
   pid: number;
   clip_url: string;
   title: string;
+  root_id: number;
   category: string;
   duration: number;
   score: number;
@@ -72,7 +73,7 @@ export interface RankerState {
 export interface Pool {
   total: number;
   hidden: number;     // in topics the viewer hid ("No videos like this")
-  watched: number;    // already served this session
+  watched: number;    // already shown, in this feed or an earlier one
   filtered: number;   // removed by the ranker's own rules (Detoks parent controls)
   considered: number; // what the ranker scored
 }
@@ -88,11 +89,43 @@ export interface Candidate {
   picked: boolean;
 }
 
-/** What the ranker considered for one batch (from /next) or would pick right now (from /preview). */
+/** What the ranker considered for one answer. */
 export interface Decision {
   pool: Pool;
   shortlist: Candidate[]; // the picks, then the best runner-ups
   served_before: number;
+}
+
+/** How the viewer steers their feed. Baseline ignores it (a typical feed can't be edited). */
+export interface Steer {
+  less: Record<number, number>;        // root_id -> times "Show less" was pressed
+  blocked: number[];
+  mix: Record<number, number> | null;  // topic shares set by hand
+  mix_since: number;                   // events of this feed already reflected in `mix`
+}
+
+/** Everything the API needs to know about a viewer; mirrors DeviceIn in services/ranker/detoks/device.py. */
+export interface DeviceBody {
+  user_id: string;
+  ranker: RankerName;
+  n: number;
+  past: WatchEventIn[];    // earlier feeds
+  history: number[];       // clips shown in earlier feeds
+  events: WatchEventIn[];  // this feed
+  shown: number[];         // this feed: the clips to keep. Anything left out can be picked again
+  last_break_minutes: number;
+  daily_cap_minutes?: number;
+  feed_size?: number;
+  steer: Steer;
+  feedback?: { pid: number; kind: FeedbackKind };
+}
+
+export interface FeedAnswer {
+  items: FeedItem[];
+  status: FeedStatus;
+  decision: Decision | null;
+  state: RankerState;
+  message: string; // confirms the feedback button just pressed
 }
 
 export interface WatchEventIn {
@@ -115,18 +148,6 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   personas: () => call<Persona[]>("/personas"),
-  createSession: (body: { user_id: string; ranker: RankerName; daily_cap_minutes?: number; feed_size?: number }) =>
-    call<{ session_id: string }>("/sessions", { method: "POST", body: JSON.stringify(body) }),
-  next: (sessionId: string, n = 5) =>
-    call<{ items: FeedItem[]; status: FeedStatus; decision: Decision | null }>(`/sessions/${sessionId}/next?n=${n}`),
-  preview: (sessionId: string, n = 5) => call<Decision | null>(`/sessions/${sessionId}/preview?n=${n}`),
-  event: (sessionId: string, e: WatchEventIn) =>
-    call<FeedStatus>(`/sessions/${sessionId}/events`, { method: "POST", body: JSON.stringify(e) }),
-  recap: (sessionId: string) => call<Recap>(`/sessions/${sessionId}/recap`),
-  state: (sessionId: string) => call<RankerState>(`/sessions/${sessionId}/state`),
-  feedback: (sessionId: string, pid: number, kind: FeedbackKind) =>
-    call<{ kind: FeedbackKind; category: string; message: string }>(`/sessions/${sessionId}/feedback`, {
-      method: "POST", body: JSON.stringify({ pid, kind }),
-    }),
-  resetTaste: (userId: string) => call<{ ok: boolean }>(`/users/${userId}/taste`, { method: "DELETE" }),
+  feed: (body: DeviceBody) => call<FeedAnswer>("/feed", { method: "POST", body: JSON.stringify(body) }),
+  recap: (body: DeviceBody) => call<Recap>("/recap", { method: "POST", body: JSON.stringify(body) }),
 };

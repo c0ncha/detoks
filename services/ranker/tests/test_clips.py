@@ -5,11 +5,11 @@ from fastapi.testclient import TestClient
 
 from detoks.api import create_app
 from detoks.clips import R2Clips
+from device import Device
 
 
 def first_clip_url(client) -> tuple[int, str]:
-    sid = client.post("/sessions", json={"user_id": "gamer", "ranker": "detoks"}).json()["session_id"]
-    item = client.get(f"/sessions/{sid}/next", params={"n": 1}).json()["items"][0]
+    item = Device(client, "gamer", "detoks").items(1)[0]
     return item["pid"], item["clip_url"]
 
 
