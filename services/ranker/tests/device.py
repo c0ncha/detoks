@@ -8,6 +8,7 @@ class Device:
         self.events, self.shown = [], []          # this feed
         self.less, self.blocked = {}, []
         self.mix, self.mix_since, self.past_since = None, 0, 0
+        self.blocked_subtopics = []
         self.variety, self.learn_from, self.rules = .5, 0, []
         self.last_break_minutes = 0.0
         self.feedback = None
@@ -17,7 +18,7 @@ class Device:
                 "events": self.events, "shown": self.shown, "last_break_minutes": self.last_break_minutes,
                 "steer": {"less": self.less, "blocked": self.blocked, "mix": self.mix, "mix_since": self.mix_since,
                           "past_since": self.past_since, "variety": self.variety, "learn_from": self.learn_from,
-                          "rules": self.rules},
+                          "rules": self.rules, "blocked_subtopics": self.blocked_subtopics},
                 "feedback": self.feedback, **self.settings}
 
     def plan(self, n=5):

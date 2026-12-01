@@ -27,7 +27,7 @@ class Taste:
     mix: dict[int, float] | None = None  # topic shares the viewer set by hand; replaces their affinity
     variety: float = 0.5     # 0 = stick to what I like, 1 = surprise me
     learn_from: float = 0.0  # 0 = what I like, send and comment on; 1 = what I watch
-    hidden: set[int] = field(default_factory=set)  # pids that match one of the viewer's rules
+    hidden: set[int] = field(default_factory=set)  # pids that match a rule or a blocked subtopic
     learned: dict[str, Counter[int]] = field(default_factory=dict)  # ranker name -> root_id -> weight
     history: dict[str, dict[int, int]] = field(default_factory=dict)  # ranker name -> pid -> when last shown
     _clock: int = 0
@@ -54,6 +54,8 @@ FEEDBACK_NOTES = {  # short form for the live strip's "last change"
     "undo_less": "Back to normal: {cat}",
     "none": "No more {cat}",
     "undo_none": "{cat} allowed again",
+    "none_sub": "No more {sub}",
+    "undo_none_sub": "{sub} allowed again",
 }
 
 FEEDBACK_MESSAGES = {
@@ -61,4 +63,6 @@ FEEDBACK_MESSAGES = {
     "undo_less": "Back to normal for {cat}.",
     "none": "You won't see {cat} videos. Undo anytime.",
     "undo_none": "{cat} videos can show up again.",
+    "none_sub": "You won't see {sub} videos. Undo anytime.",
+    "undo_none_sub": "{sub} videos can show up again.",
 }

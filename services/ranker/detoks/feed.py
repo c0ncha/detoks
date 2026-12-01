@@ -62,7 +62,7 @@ def plan(ranker: Ranker, session: Session, n: int = 5) -> Batch:
     if status.state == "ended":
         return Batch([], status)
     if status.feed_size is not None:
-        n = min(n, status.feed_size - len(session.served))
+        n = min(n, status.feed_size * status.set_number - len(session.served))
     decision = decide(ranker, session, n)
     return Batch(decision.ranked[:decision.picked], status, decision)
 

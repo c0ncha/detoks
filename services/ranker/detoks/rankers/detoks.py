@@ -113,6 +113,14 @@ class DetoksRanker(Ranker):
             r.why = self.explain(ctx, r)
         return ranked
 
+    def fit(self, user: UserProfile, session: Session, videos: list[Video]) -> float | None:
+        """Match and quality only: what the viewer gets, without the penalties that depend on the last few swipes."""
+        if not videos:
+            return None
+        ctx = RankContext(user, session, self.catalog, self.preferences(user, session), {"quality_pct": self._quality_pct})
+        terms = [t for t in self.terms if t.name in ("relevance", "quality")]
+        return float(np.mean([self.score_terms(terms, ctx, v).score for v in videos])) / sum(t.weight for t in terms)
+
     def topic_cap(self, session: Session, root_id: int) -> int:
         """The variety limit yields to the viewer: a topic they set to 60% of their mix may fill 3 of 5."""
         wanted = (session.taste.mix or {}).get(root_id, 0.0)

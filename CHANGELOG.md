@@ -5,6 +5,9 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 ## Unreleased
 
 ### Added
+- Sets: Detoks ends every 20 clips and continues only when asked (`sets_done`). `POST /recap` describes the set just finished, how well it and the next one fit by the same score, a recall question, and a topic to try (`detoks/sets.py`).
+- Blocking one subtopic (`blocked_subtopics`), e.g. Latin & ballroom without the rest of Dance, using the clip labels.
+- `GET /signals`: what one watch, like, comment or send is worth to each ranker, measured by running it (`detoks/worth.py`). Within a feed Detoks now weighs sends over comments over likes; they used to count the same.
 - **Choose your algorithm**: a new first screen with five personalities to tap (Design your own, Typical feed, Bob, Katie's kid, George). Each plays a clip from its own feed and opens straight into scrolling. It replaces the form-style picker and the "Still to build" list. The picker's daily limit field is gone for now; `?cap=` still works.
 - **Your algorithm**: the pencil beside the progress line opens an editor with draggable topic bubbles (resize, ban), variety and learn-from sliders, word rules that count what they hide as you type, an Up next row that reshuffles live, banned topics and Reset. The typical feed's pencil is locked and says why.
 - The strip shows time watched. "Behind the scenes" is laptop-only, so on phones explanations appear only behind the i.
