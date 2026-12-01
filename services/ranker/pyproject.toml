@@ -3,7 +3,7 @@ name = "detoks"
 version = "0.1.0"
 description = "Detoks core: catalog, session state, rankers and ranking API"
 requires-python = ">=3.11"
-dependencies = ["numpy", "fastapi", "uvicorn[standard]"]
+dependencies = ["numpy", "fastapi", "uvicorn[standard]", "boto3"]
 
 [project.optional-dependencies]
 dev = ["pytest", "httpx"]

@@ -7,7 +7,8 @@ const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces" });
 
 export const metadata: Metadata = {
   title: "Detoks",
-  description: "A short-form video feed that ranks for well-being instead of watch time.",
+  description: "A short-form video feed you can see inside and change.",
+  robots: { index: false, follow: false }, // a class demo of clips we don't own: not for search engines
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0f1110" };
