@@ -35,6 +35,8 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 - Area skills in `.claude/skills/` (`detoks-ranker`, `detoks-web`, `detoks-sim`, `detoks-data`, `detoks-quality`), so a session loads only the docs for its area.
 
 ### Changed
+- Resizing or dragging a bubble no longer moves the others. They hold still until you click off it, then make room with an animation. Up next still updates as you drag.
+- Banned topics stay in sight on an orange shelf under the bubbles: drop a bubble there to ban it, tap it to bring it back.
 - **The viewer's profile lives on their device and the API stores nothing.** `POST /feed` and `POST /recap` take the whole profile and replace every `/sessions` and `/users` endpoint. Visitors who pick the same persona no longer affect each other.
 - **Edits show on the next swipe.** After each like, send or edit the app re-picks everything past the clip on screen; after watching or skipping, everything past the next clip. Likes count when tapped, not when you swipe away.
 - Detoks serves the topic mix it shows (calibration), and its topic limit is 2 of any 5 in a row instead of 3 per session. One like or one clip no longer swings either ranker's profile on its own.
