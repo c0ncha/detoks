@@ -6,7 +6,9 @@ async function openEditor(page: Page, query = "user=you&ranker=detoks") {
   await page.goto(`/feed?${query}`);
   await expectClipPlaying(page);
   await page.getByRole("button", { name: "Edit your algorithm" }).click();
-  return page.getByRole("dialog", { name: "Your algorithm" });
+  const editor = page.getByRole("dialog", { name: "Your algorithm" });
+  await settled(editor); // clicking a moving bubble makes Playwright scroll the panel
+  return editor;
 }
 
 const bubble = (editor: ReturnType<Page["getByRole"]>, topic: string) => editor.getByRole("button", { name: new RegExp(`^${topic}:`) });
@@ -51,7 +53,6 @@ test("More grows a topic, shrinks the others, and changes what's up next and the
 
 test("the other bubbles hold still while one is resized, and settle only after you click off it", async ({ page }) => {
   const editor = await openEditor(page);
-  await settled(editor);
   await bubble(editor, "Food").click();
   const others = ["Gaming", "Looks", "Comedy", "Animals"];
   const where = () => Promise.all(others.map(async (t) => (await bubble(editor, t).locator("circle").first().boundingBox())!));
