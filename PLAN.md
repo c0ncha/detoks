@@ -58,6 +58,72 @@ Both share one interface: `rank(user, session_state, candidates) -> ordered list
 | Parent profile with content filters and suggested real-world activities | Lack of real-world connection | Katie |
 | Share to a friend group, turn a video into a challenge, schedule it together | Lack of real-world connection | George |
 
+## Live demo (2026-11-30)
+
+The goal: anyone can open the app, choose or design an algorithm, and see their changes in the feed within a couple of swipes. People use their own phones; a laptop also shows the side by side. **This section replaces the older Architecture, Demo and Milestones sections where they disagree.** The unchecked boxes are proposals still open to change.
+
+### Flow
+
+1. **Landing: "Choose your algorithm."** A short intro, then the choices. One tap goes straight to the feed; no setup screen.
+   - **Typical feed**: the Baseline, watch time only. It can't be edited.
+   - **Kid's feed** (Katie), **Break the loop** (Bob), **Do it together** (George).
+   - **Design your own**: a private profile that starts with an even topic mix.
+   - On laptops: **See them side by side.**
+2. **Feed.** The strip at the top shows your topics and watch time, and updates as you watch. The explanation of a pick appears only when you press the **i**.
+3. **Edit** (pencil at top left, beside the progress line) opens **Your algorithm**:
+   - **Bubbles**, one per topic. The outline is how much you want; the fill is how much you've watched. Grow, shrink or ban a topic by playing with its bubble. Every gesture also has a button for keyboard and screen-reader users.
+   - **Sliders**: variety ("stick to what I like" ↔ "surprise me") and what it learns from ("what I watch" ↔ "what I like, send and comment on").
+   - **Rules**: words or phrases to keep out. Each rule shows how many clips it hides as you type.
+   - **Up next**: the next five clips, which reshuffle as you edit.
+   - **Banned topics** and **Reset**.
+4. **Likes, sends and comments** all teach Detoks. Comments are private to the viewer, with no public threads or counts.
+
+### Acceptance criteria
+
+- An edit changes the next clip. A like, comment or watch changes the feed within two swipes.
+- Turning a topic up puts it in at least 2 of the next 5 clips. A banned topic or a matching keyword never appears again.
+- Two visitors never affect each other.
+- Each slider visibly changes Up next.
+- In side by side, one swipe moves both feeds from the same starting profile.
+
+### What blocks this today (measured 2026-11-30 on the 622 clips, with scripted viewers)
+
+- Batches of 5 delay a change by 3–7 swipes.
+- Liking every clip of a topic in the first five cards did not raise that topic's count in the next ten, for either ranker, in any case tried. On Detoks, the limit of 3 clips per topic per session hides it.
+- Learned taste is stored per persona on the server, so visitors would share it.
+- Transcripts are a weak base for captions and keyword rules: 159 of 622 have fewer than 8 words, and at least 50 are speech-to-text junk such as "Hello, I'm a helpful human assistant!", which the app shows as a caption.
+
+### Decisions
+
+- [x] Phones and a laptop demo; harm detection is nice to have (Nathan).
+- [x] **Never use the GCP education billing account** (Nathan).
+- [x] **Keep each viewer's algorithm on their device** (Nathan). The browser holds the profile and recent session and sends them with each request, so the API stores nothing. Visitors are isolated with no database, and the viewer owns a profile they can take with them (docs/background.md: users return to harmful platforms partly because their data can't move). Considered: server sessions on one always-on instance. Trade-off: a profile doesn't follow you between devices.
+- [x] **Host both apps on Vercel, without GCP if possible** (Nathan). Considered: Cloud Run, which needs a non-education billing account. A passcode protects the app because the dataset has no license.
+- [x] **Label the 622 clips with an LLM from their text** (Nathan): title, tags and transcript → English caption, subtopic, keywords, harm labels, and whether friends could do it together. Derived labels stay in private storage, not this repo.
+- [ ] **Replace the per-session topic limit (proposed)** with one that applies over a short window and loosens for topics the viewer turned up.
+- [x] **Everything in Your algorithm (bubbles, sliders, rules, bans) affects Detoks only** (Nathan). The typical feed is what TikTok would show you, and it has no such controls. This replaces the earlier rule that both rankers honor viewer feedback, so describe the side by side as *a feed you can steer vs. one you can't*, not as objectives alone.
+
+### Build order
+
+| PR | Work | Depends on |
+|---|---|---|
+| 1 | Viewer state on the device, which also gives instant re-rank: the app sends only the clips you've reached, so the rest are picked again. New topic limit | |
+| 2 | Landing page and algorithm presets | 1 |
+| 3 | Deploy with a passcode | 2 |
+| 4 | Clip labels: captions, subtopics, keywords, harms | |
+| 5 | Your algorithm: bubbles, sliders, rules, Up next, ban, reset | 1, 2 (rules are better after 4) |
+| 6 | Comments, strip with watch time, explanations only behind **i** | 2 |
+| 7 | Linked side by side | 1, 2 |
+| 8 | Visual design pass with Nathan, phone testing, rehearsal | all |
+
+After the baseline works and looks good (Nathan, 2026-11-30):
+
+- **Share a challenge with a friend**, offered only on clips that suit it (several people, a dance challenge). The `do_together` clip label is the first attempt at finding those.
+- **Your boundaries**: daily time, and how long until a required break. Proposed rules: the viewer sets them; tightening applies at once and loosening applies tomorrow; a limit lands between clips, never mid-clip; the break's length is chosen up front, and the screen says when it ends. This departs from docs/design.md ("swipe to keep watching"), because the viewer chose the limit in advance.
+- **Accountability partner**: loosening a limit needs a code from a friend or loved one who has the app. Proposed rules: the two phones pair by QR code and share a secret, so the partner's app can show a short-lived code with no server; the partner can approve a change but never sees what you watch and can't set your limits; you can remove a partner after a one-day wait, so nobody is locked in. Limit of a web demo: clearing browser data clears the boundary.
+
+Cut for now: Postgres, the parent settings screen, the simulation dashboard. What a real platform could do beyond this is in [docs/at-scale.md](docs/at-scale.md).
+
 ## Architecture (proposed)
 
 ```
