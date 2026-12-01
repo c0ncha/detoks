@@ -15,6 +15,12 @@ function finding(state: RankerState): string {
   return b && b.share > 0.12 ? `Mostly ${a.category}, then ${b.category}` : `Mostly ${a.category}`;
 }
 
+/** Time watched, in this feed and earlier ones. */
+function watched(state: RankerState): string {
+  const s = state.topics.reduce((sum, t) => sum + t.watched_seconds, 0);
+  return s < 60 ? `${Math.round(s)} s watched` : `${(s / 60).toFixed(1)} min watched`;
+}
+
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 
 /**
@@ -39,7 +45,7 @@ export function YourFeedStrip({ state, onOpen }: { state: RankerState; onOpen: (
           ))}
           {rest > 0.005 && <span className="h-full bg-paper/25" style={{ width: `${rest * 100}%` }} />}
         </div>
-        <div className="mt-1 truncate text-xs text-paper/90">{finding(state)}</div>
+        <div className="mt-1 truncate text-xs text-paper/90">{finding(state)} · {watched(state)}</div>
       </button>
     </section>
   );

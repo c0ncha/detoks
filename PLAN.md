@@ -111,11 +111,11 @@ The goal: anyone can open the app, choose or design an algorithm, and see their 
 
 | PR | Work | Depends on |
 |---|---|---|
-| 1 | Viewer state on the device, which also gives instant re-rank: the app sends only the clips you've reached, so the rest are picked again. New topic limit | |
-| 2 | Landing page and algorithm presets | 1 |
+| 1 ✅ | Viewer state on the device, which also gives instant re-rank: the app sends only the clips you've reached, so the rest are picked again. New topic limit | |
+| 2 ✅ | Landing page and algorithm presets | 1 |
 | 3 | Deploy with a passcode | 2 |
-| 4 | Clip labels: captions, subtopics, keywords, harms | |
-| 5 | Your algorithm: bubbles, sliders, rules, Up next, ban, reset | 1, 2 (rules are better after 4) |
+| 4 ◐ | Clip labels: captions, subtopics, keywords, harms. Made and used locally; still to push to the R2 bucket so other machines get them | |
+| 5 ✅ | Your algorithm: bubbles, sliders, rules, Up next, ban, reset | 1, 2 (rules are better after 4) |
 | 6 | Comments, strip with watch time, explanations only behind **i** | 2 |
 | 7 | Linked side by side | 1, 2 |
 | 8 | Visual design pass with Nathan, phone testing, rehearsal | all |

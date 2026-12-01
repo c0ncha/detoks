@@ -5,6 +5,9 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 ## Unreleased
 
 ### Added
+- **Choose your algorithm**: a new first screen with five personalities to tap (Design your own, Typical feed, Bob, Katie's kid, George). Each plays a clip from its own feed and opens straight into scrolling. It replaces the form-style picker and the "Still to build" list. The picker's daily limit field is gone for now; `?cap=` still works.
+- **Your algorithm**: the pencil beside the progress line opens an editor with draggable topic bubbles (resize, ban), variety and learn-from sliders, word rules that count what they hide as you type, an Up next row that reshuffles live, banned topics and Reset. The typical feed's pencil is locked and says why.
+- The strip shows time watched. "Behind the scenes" is laptop-only, so on phones explanations appear only behind the i.
 - Engine for **Your algorithm** (Detoks only): variety and "learn from" sliders, word rules (`detoks/rules.py`, `GET /rules/matches`), a "You" starting point with every topic equal, time watched per topic in `state`, and "You turned up Food." in Why this.
 - Clip labels: when `clip_labels.json` is present the catalog uses its English captions, subtopics, keywords, harms and `do_together` score. They are unaudited LLM labels made from each clip's text, never the video, and are not a classifier result.
 - The typical feed (Baseline) tries a topic it has shown you least one clip in five, and says so ("Testing whether you'll watch Cars."). Without it a new viewer saw one topic forever. Skips stay neutral.

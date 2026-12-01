@@ -14,7 +14,9 @@ export interface FeedLog { events: WatchEventIn[]; shown: number[] } // oldest f
 export interface Viewer { steer: Steer; feeds: Partial<Record<RankerName, FeedLog>> }
 
 const key = (userId: string) => `detoks.viewer.v1.${userId}`;
-export const emptySteer = (): Steer => ({ less: {}, blocked: [], mix: null, mix_since: 0 });
+export const emptySteer = (): Steer => ({
+  less: {}, blocked: [], mix: null, mix_since: 0, past_since: 0, variety: 0.5, learn_from: 0, rules: [],
+});
 const emptyLog = (): FeedLog => ({ events: [], shown: [] });
 
 export function loadViewer(userId: string): Viewer {
@@ -32,13 +34,24 @@ function update(userId: string, change: (v: Viewer) => void) {
   try { localStorage.setItem(key(userId), JSON.stringify(v)); } catch { /* private mode: the profile lasts this visit */ }
 }
 
-export function loadLog(userId: string, ranker: RankerName): FeedLog {
-  return loadViewer(userId).feeds[ranker] ?? emptyLog();
+/**
+ * Start a new feed: everything stored becomes the past. Old entries beyond the limits are dropped here (and only
+ * here, so positions can't shift mid-feed), and an edited mix keeps teaching from where it was set.
+ */
+export function startFeed(userId: string, ranker: RankerName, steerable: boolean): { past: FeedLog; steer: Steer } {
+  const v = loadViewer(userId);
+  const log = v.feeds[ranker] ?? emptyLog();
+  const dropped = Math.max(0, log.events.length - MAX_EVENTS);
+  const past = { events: log.events.slice(dropped), shown: log.shown.slice(-MAX_HISTORY) };
+  if (!steerable) return { past, steer: v.steer };
+  const steer = { ...v.steer, past_since: Math.max(0, v.steer.past_since + v.steer.mix_since - dropped), mix_since: 0 };
+  update(userId, (x) => { x.steer = steer; x.feeds[ranker] = past; });
+  return { past, steer };
 }
 
 export function saveLog(userId: string, ranker: RankerName, log: FeedLog) {
   update(userId, (v) => {
-    v.feeds[ranker] = { events: log.events.slice(-MAX_EVENTS), shown: log.shown.slice(-MAX_HISTORY) };
+    v.feeds[ranker] = { events: log.events, shown: log.shown };
   });
 }
 

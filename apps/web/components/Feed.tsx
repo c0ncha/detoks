@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Decision, type DeviceBody, type FeedbackKind, type FeedItem, type FeedStatus, type RankerName, type RankerState, type Recap, type WatchEventIn } from "@/lib/api";
-import { applyFeedback, clearViewer, emptySteer, loadLog, loadViewer, saveLog, saveSteer, type FeedLog } from "@/lib/viewer";
+import { api, type Decision, type DeviceBody, type FeedbackKind, type FeedItem, type FeedStatus, type RankerName, type RankerState, type Recap, type Steer, type WatchEventIn } from "@/lib/api";
+import { applyFeedback, clearViewer, emptySteer, saveLog, saveSteer, startFeed, type FeedLog } from "@/lib/viewer";
+import AlgorithmEditor from "./AlgorithmEditor";
 import BehindTheScenes from "./BehindTheScenes";
+import { Pencil } from "./icons";
 import HorizonProgress from "./HorizonProgress";
 import VideoCard from "./VideoCard";
 import { YourFeedPanel, YourFeedStrip } from "./YourFeed";
@@ -25,6 +27,7 @@ interface Props {
   onCloseBehindScenes?: () => void;
 }
 
+const EDIT_PAUSE_MS = 120; // while a bubble or slider is being dragged, ask for a new feed at most this often
 const AHEAD = 5; // clips asked for beyond the ones kept
 
 const pidsOf = (rows: Row[]) => rows.flatMap((r) => (r.kind === "video" ? [r.item.pid] : []));
@@ -59,6 +62,9 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
   const [rankerState, setRankerState] = useState<RankerState | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [upNext, setUpNext] = useState<Decision | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [locked, setLocked] = useState(false); // "you can't edit this one" is showing
+  const [shownSteer, setShownSteer] = useState<Steer>(emptySteer);
   const container = useRef<HTMLDivElement>(null);
 
   // The source of truth for async work; state above only mirrors what's rendered.
@@ -70,6 +76,7 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
   const reachedPids = useRef<number[]>([]);
   const steer = useRef(emptySteer());
   const lastBreak = useRef(0);
+  const editRequest = useRef<Promise<unknown> | null>(null);
 
   const show = useCallback((next: Row[]) => {
     rowsRef.current = next;
@@ -113,9 +120,10 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
   }, [body, show]);
 
   useEffect(() => {
-    past.current = loadLog(userId, ranker);
-    steer.current = { ...loadViewer(userId).steer, mix_since: 0 };
-    replan(0);
+    const { past: earlier, steer: saved } = startFeed(userId, ranker, ranker === "detoks");
+    past.current = earlier;
+    steer.current = saved;
+    replan(0).then(() => setShownSteer(saved));
     const requests = asked;
     return () => { requests.current++; }; // drop answers that arrive after unmount
   }, [userId, ranker, replan]);
@@ -158,17 +166,34 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
   const loadRecap = useCallback(async (): Promise<Recap | null> =>
     api.recap(body(reachedPids.current)).catch(() => null), [body]);
 
+  const setSteer = useCallback((next: Steer) => {
+    steer.current = next;
+    setShownSteer(next);
+    saveSteer(userId, next);
+  }, [userId]);
+
   const onFeedback = useCallback(async (item: FeedItem, kind: FeedbackKind) => {
-    steer.current = applyFeedback(steer.current, kind, item.root_id);
-    saveSteer(userId, steer.current);
+    setSteer(applyFeedback(steer.current, kind, item.root_id));
     return replan(0, { pid: item.pid, kind });
-  }, [userId, replan]);
+  }, [setSteer, replan]);
+
+  const onEdit = useCallback((change: Partial<Steer>) => {
+    // A mix set by hand already includes everything learned so far; only what happens from here on adds to it.
+    const since = change.mix ? { mix_since: log.current.length, past_since: past.current.events.length } : {};
+    setSteer({ ...steer.current, ...change, ...since }); // saved at once; only the request waits
+    editRequest.current ??= new Promise((done) => setTimeout(() => {
+      editRequest.current = null;
+      replan(0).then(done);
+    }, EDIT_PAUSE_MS));
+    return editRequest.current;
+  }, [setSteer, replan]);
 
   const resetTaste = useCallback(async () => {
     clearViewer(userId);
     past.current = { events: [], shown: [] };
     log.current = [];
     steer.current = emptySteer();
+    setShownSteer(steer.current);
     await replan(0);
   }, [userId, replan]);
 
@@ -182,11 +207,21 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
       {label && <div className="px-3 py-2 text-center text-sm font-medium text-mist">{label}</div>}
       {error && <div className="m-3 rounded-xl bg-ember/15 p-3 text-sm text-ember">{error}</div>}
       <div className="relative min-h-0 flex-1">
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-ink/75 via-ink/30 to-transparent px-3 pb-10 pt-3 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-ink/90 via-ink/60 via-60% to-transparent px-3 pb-14 pt-3 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
         <div className="flex items-center gap-3">
           {header}
+          <button aria-label="Edit your algorithm" aria-pressed={editing} disabled={!rankerState}
+            onClick={() => (ranker === "detoks" ? setEditing((e) => !e) : setLocked((l) => !l))}
+            className={`-m-2 grid size-11 shrink-0 place-items-center rounded-full ${editing ? "text-sun" : "text-paper"} [filter:drop-shadow(0_1px_2px_rgba(0,0,0,.6))]`}>
+            <Pencil locked={ranker !== "detoks"} />
+          </button>
           {feedTotal !== null ? <HorizonProgress current={Math.max(reached, 1)} total={feedTotal} /> : <div className="flex-1" />}
         </div>
+        {locked && (
+          <button role="status" onClick={() => setLocked(false)} className="mt-2 w-full rounded-xl bg-ink/90 px-4 py-3 text-left text-sm">
+            <b>You can&rsquo;t edit this one.</b> A typical feed decides for you from what you watch. <span className="text-mist">Tap to close.</span>
+          </button>
+        )}
         {rankerState && <div className="mt-2.5"><YourFeedStrip state={rankerState} onOpen={() => setPanelOpen(true)} /></div>}
       </div>
       {panelOpen && rankerState && (
@@ -209,10 +244,15 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
       </div>
     </div>
   );
-  if (behindScenes === undefined) return phone;
+  const editor = editing && rankerState && (
+    <AlgorithmEditor state={rankerState} steer={shownSteer} beside={behindScenes !== undefined} onChange={onEdit} onReset={resetTaste}
+      upNext={rows.slice(active + 1).flatMap((r) => (r.kind === "video" ? [r.item] : [])).slice(0, 5)} onClose={() => setEditing(false)} />
+  );
+  if (behindScenes === undefined) return <div className="relative h-full">{phone}{editor}</div>;
   return (
-    <div className="flex h-full justify-center lg:gap-8">
+    <div className="relative flex h-full justify-center lg:gap-8">
       <div className="h-full w-full max-w-md">{phone}</div>
+      {editor}
       {behindScenes && (
         <BehindTheScenes ranker={ranker} upNext={upNext} hiddenTopics={rankerState?.blocked ?? []}
           item={activeRow?.kind === "video" ? activeRow.item : undefined}
