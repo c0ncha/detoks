@@ -23,6 +23,7 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 | `rules.py` | Word rules: what text a rule matches (`matching`) |
 | `sets.py` | `set_summary`: what the viewer is told after each set |
 | `worth.py` | What one action is worth, measured by running the ranker. Never write these numbers into the app by hand |
+| `serve.py` (+ `main.py`) | The deployed API: copies the catalog from the private bucket at startup, serves the app under `/api` |
 | `metrics.py` | `session_summary`, `entropy` (recap + sim) |
 | `api.py` | FastAPI app factory `create_app(catalog, users, clip_dir, clip_url)` |
 | `clips.py` | Where clips play from: local route (default), CDN prefix, or signed R2 links (`DETOKS_CLIPS=r2`) |
@@ -33,6 +34,7 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 - `Ranked.reasons`: term → weighted contribution, and **they sum to `score`**. Diagnostics that aren't part of the sum use a `rerank.` prefix. The app's "Why this" and future ablations rely on this.
 - **The API stores nothing.** `POST /feed` and `POST /recap` are pure functions of `DeviceIn`, so any instance can answer and two visitors can't affect each other. Never add server-side viewer state. Clips left out of `shown` can be picked again; that is how edits show on the next swipe. API tests use `tests/device.py` (`Device`) to play the device.
 - **Steering affects only rankers with `steerable = True`** (Detoks). `build_session` drops it for the rest, so Baseline stays a feed you can't edit. Describe compare mode as a feed you can steer vs. one you can't.
+- **`Taste.hold` ("What I set")**: nothing the viewer does may move the mix. A new signal must check it, as `session_preference`, `_learn`, `passive_fatigue` and `target_mix` do.
 - **Detoks is calibrated**: `target_mix` makes the served mix follow `preferences`, so the strip and the bubbles show what you get. A `mix` set by hand replaces affinity and everything learned before it (`Session.taught_from`), and loosens the topic cap for topics the viewer turned up.
 - `Ranker.candidates` excludes clips this ranker showed the viewer in earlier feeds (`Taste.history`), so tests comparing two viewers must give both the same history (see `test_learning.py`'s control).
 - `Decision` is what "Behind the scenes" shows; it's computed in `feed.decide` for every ranker, so a new ranker gets it for free. `score_rank` vs `position` is how the app shows a rerank moving clips; keep `rank()` returning the full ranking, not just the top n.

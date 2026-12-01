@@ -98,7 +98,9 @@ The goal: anyone can open the app, choose or design an algorithm, and see their 
 - [x] Phones and a laptop demo; harm detection is nice to have (Nathan).
 - [x] **Never use the GCP education billing account** (Nathan).
 - [x] **Keep each viewer's algorithm on their device** (Nathan). The browser holds the profile and recent session and sends them with each request, so the API stores nothing. Visitors are isolated with no database, and the viewer owns a profile they can take with them (docs/background.md: users return to harmful platforms partly because their data can't move). Considered: server sessions on one always-on instance. Trade-off: a profile doesn't follow you between devices.
-- [x] **Host both apps on Vercel, without GCP if possible** (Nathan). Considered: Cloud Run, which needs a non-education billing account. A passcode protects the app because the dataset has no license.
+- [x] **Host both apps on Vercel, without GCP** (Nathan). Live at https://detoks.vercel.app since 2026-11-30. Considered: Cloud Run, which needs a non-education billing account.
+- [x] **Public, with no passcode** (Nathan, 2026-11-30). The dataset has no license, so the bucket stays private, clip links expire after 6 hours, the site asks search engines not to index it, and the dataset's user profiles are not deployed. Revisit before sharing it widely or after the class ends.
+- [x] **"What I set"** (Nathan, 2026-11-30): a learning mode in which nothing the viewer does moves their mix. Under "What I like and send", watching counts for nothing.
 - [x] **Label the 622 clips with an LLM from their text** (Nathan): title, tags and transcript → English caption, subtopic, keywords, harm labels, and whether friends could do it together. Derived labels stay in private storage, not this repo.
 - [x] **Replace the per-session topic limit** with at most 2 of any 5 clips in a row, loosened for topics the viewer turned up.
 - [x] **Calibrate Detoks** (2026-11-30): the served mix follows the believed mix, so the strip and bubbles show what you get. Without it, a topic set to 85% got 2 of 5 clips. Autopilot watching halves a topic's share at most, unless the viewer set the mix by hand.
@@ -113,7 +115,7 @@ The goal: anyone can open the app, choose or design an algorithm, and see their 
 |---|---|---|
 | 1 ✅ | Viewer state on the device, which also gives instant re-rank: the app sends only the clips you've reached, so the rest are picked again. New topic limit | |
 | 2 ✅ | Landing page and algorithm presets | 1 |
-| 3 | Deploy with a passcode | 2 |
+| 3 ✅ | Deploy (public, no passcode) | 2 |
 | 4 ◐ | Clip labels: captions, subtopics, keywords, harms. Made and used locally; still to push to the R2 bucket so other machines get them | |
 | 5 ✅ | Your algorithm: bubbles, sliders, rules, Up next, ban, reset | 1, 2 (rules are better after 4) |
 | 6 ✅ | Comments, strip with watch time, explanations only behind **i** | 2 |

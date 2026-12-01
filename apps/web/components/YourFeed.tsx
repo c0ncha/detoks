@@ -27,7 +27,7 @@ const pct = (share: number) => `${Math.round(share * 100)}%`;
  * Live "what the ranker is doing" strip, shown over the feed. One finding sentence, the latest change,
  * and a stacked strip of topic shares that animates when they move. Tap to open the full panel.
  */
-export function YourFeedStrip({ state, onOpen }: { state: RankerState; onOpen: () => void }) {
+export function YourFeedStrip({ state, held, onOpen }: { state: RankerState; held: boolean; onOpen: () => void }) {
   const top = state.topics.slice(0, TOP_N);
   const rest = 1 - top.reduce((s, t) => s + t.share, 0);
   return (
@@ -35,7 +35,7 @@ export function YourFeedStrip({ state, onOpen }: { state: RankerState; onOpen: (
       <button onClick={onOpen} className="w-full text-left [text-shadow:0_1px_2px_rgba(0,0,0,.6)]">
         <div className="flex items-baseline justify-between gap-3 font-mono text-[10px] uppercase tracking-[0.12em] text-paper/85">
           <span>Your feed</span>
-          <span className="truncate text-sun">{state.last_change}</span>
+          <span className="truncate text-sun">{held ? "Only what you set" : state.last_change}</span>
         </div>
         <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-paper/15">
           {top.map((t, rank) => (

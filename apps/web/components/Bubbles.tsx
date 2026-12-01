@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { H, W, place, radius, rawRadius, shareOf, step, type Node } from "@/lib/bubbles";
+import { H, W, place, radius, rawRadius, resized, shareOf, step, type Node } from "@/lib/bubbles";
 
 export interface Topic { id: number; name: string; want: number; watched: number } // shares of 1
 
 interface Props {
   topics: Topic[];
-  raised: Set<number>;            // topics the viewer turned up
+  raised: Set<number>;            // topics the viewer set by hand
   editing: number | null;         // the topic being resized: everything else holds still until it's null again
   banTarget: React.RefObject<HTMLElement | null>;
   enough: boolean;                // enough watching to compare with what was asked for
@@ -18,6 +18,7 @@ interface Props {
   onBan: (id: number) => void;
 }
 
+const REST = 0.12; // when nothing moves more than this per frame, the layout has settled
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const short = (name: string) => name.split(" & ")[0];
 
@@ -25,7 +26,7 @@ const short = (name: string) => name.split(" & ")[0];
  * One bubble per topic. The outline is how much of it you want, the fill is how much of your watching it has been.
  * Drag a bubble's handle to resize it, or drop the bubble on the ban shelf; arrow keys work too. Nothing else moves
  * while you do: the others make room, animated, once you let go of it and click elsewhere.
- * Every bubble carries its name, because 13 colors can't be told apart. Color says what you did: sun = turned up,
+ * Every bubble carries its name, because 13 colors can't be told apart. Color says what you did: sun = you set it,
  * and an ember halo = you're watching more of it than you asked for.
  */
 export default function Bubbles({ topics, raised, enough, editing, banTarget, selected, onSelect, onOverBan, onWant, onBan }: Props) {
@@ -34,13 +35,16 @@ export default function Bubbles({ topics, raised, enough, editing, banTarget, se
   const [nodes, setNodes] = useState<Node[]>(() => place(ids, [], (id) => radius(topics.find((t) => t.id === id)!.want)));
   const [drag, setDrag] = useState<{ id: number; kind: "move" | "resize"; moved: boolean; over: boolean } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
-  const start = useRef({ x: 0, y: 0 });
+  const start = useRef({ x: 0, y: 0, cx: 0, cy: 0, reach: 0 }); // where the finger and the bubble were, and the gap to the rim
+  const latest = useRef(nodes);
+  useEffect(() => { latest.current = nodes; }, [nodes]);
   const paused = editing !== null || drag !== null;
-  const live = useRef<{ id: number; r: number } | null>(null); // size of the bubble being edited, to settle from
   const radiiKey = topics.map((t) => Math.round(radius(t.want))).join();
-
-  const liveR = radius(topics.find((t) => t.id === editing)?.want ?? 0);
-  useEffect(() => { if (editing !== null) live.current = { id: editing, r: liveR }; }, [editing, liveR]);
+  const edited = topics.find((t) => t.id === editing);
+  // The bubble being edited takes its new size at once, so letting go of it never makes it jump back first.
+  if (edited && nodes.some((n) => n.id === edited.id && Math.abs(n.r - radius(edited.want)) > 0.01)) {
+    setNodes(nodes.map((n) => (n.id === edited.id ? resized(n, radius(edited.want)) : n)));
+  }
 
   // Settle after anything that changes sizes or the set of topics, but never while the viewer has hold of something.
   useEffect(() => {
@@ -49,17 +53,15 @@ export default function Bubbles({ topics, raised, enough, editing, banTarget, se
     const radii = new Map(list.map((id, i) => [id, Number(radiiKey.split(",")[i])]));
     const r = (id: number) => radii.get(id) ?? 0;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const from = live.current;
-    live.current = null;
     let frame = 0, raf = 0;
+    // The next frame is scheduled out here, never inside a state updater: React may run those twice, and the second
+    // animation would have no one to stop it.
     const tick = () => {
-      setNodes((prev) => {
-        const placed = place(list, prev, r);
-        let next = { nodes: frame === 0 && from ? placed.map((n) => (n.id === from.id ? { ...n, r: from.r } : n)) : placed, speed: 1 };
-        for (let i = 0; i < (calm ? 150 : 1); i++) next = step(next.nodes, r);
-        if (!calm && (next.speed > 0.06 || frame < 10) && frame++ < 400) raf = requestAnimationFrame(tick);
-        return next.nodes;
-      });
+      let next = { nodes: place(list, latest.current, r), speed: 1 };
+      for (let i = 0; i < (calm ? 200 : 1); i++) next = step(next.nodes, r);
+      latest.current = next.nodes;
+      setNodes(next.nodes);
+      if (!calm && (next.speed > REST || frame < 10) && frame++ < 240) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -74,7 +76,8 @@ export default function Bubbles({ topics, raised, enough, editing, banTarget, se
   const down = (e: React.PointerEvent, id: number, kind: "move" | "resize") => {
     e.stopPropagation();
     svg.current!.setPointerCapture(e.pointerId);
-    start.current = toSvg(e);
+    const p = toSvg(e), n = at(id), want = topics.find((t) => t.id === id)?.want ?? 0;
+    start.current = { ...p, cx: n?.x ?? 0, cy: n?.y ?? 0, reach: n ? Math.hypot(p.x - n.x, p.y - n.y) - rawRadius(want) : 0 };
     onSelect(id);
     setDrag({ id, kind, moved: false, over: false });
   };
@@ -83,7 +86,7 @@ export default function Bubbles({ topics, raised, enough, editing, banTarget, se
     const p = toSvg(e), n = at(drag.id);
     if (!n) return;
     if (drag.kind === "resize") {
-      onWant(drag.id, shareOf(Math.hypot(p.x - n.x, p.y - n.y)));
+      onWant(drag.id, shareOf(Math.max(0, Math.hypot(p.x - start.current.cx, p.y - start.current.cy) - start.current.reach)));
       return;
     }
     if (!drag.moved && Math.hypot(p.x - start.current.x, p.y - start.current.y) < 5) return;
@@ -111,7 +114,7 @@ export default function Bubbles({ topics, raised, enough, editing, banTarget, se
   const order = [...topics].sort((a, b) => Number(a.id === (drag?.id ?? selected)) - Number(b.id === (drag?.id ?? selected)));
   const sel = topics.find((t) => t.id === selected);
   const selNode = sel && at(sel.id);
-  const spot = sel && selNode && { x: selNode.x + (sel.id === editing ? radius(sel.want) : selNode.r) * 0.707, y: selNode.y - (sel.id === editing ? radius(sel.want) : selNode.r) * 0.707 };
+  const spot = sel && selNode && { x: selNode.x + selNode.r * 0.707, y: selNode.y - selNode.r * 0.707 };
 
   return (
     <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="relative z-[1] block w-full touch-none select-none overflow-visible" role="group" aria-label="Topics"
@@ -120,7 +123,7 @@ export default function Bubbles({ topics, raised, enough, editing, banTarget, se
       {order.map((t) => {
         const n = at(t.id);
         if (!n) return null;
-        const r = t.id === editing ? radius(t.want) : n.r, fill = rawRadius(t.watched), over = enough && fill > r + 1;
+        const r = n.r, fill = rawRadius(t.watched), over = enough && fill > r + 1;
         const name = short(t.name), size = Math.min(16, Math.max(9, (r * 1.75) / Math.max(name.length * 0.56, 2.5)));
         const on = t.id === selected, up_ = raised.has(t.id);
         return (
