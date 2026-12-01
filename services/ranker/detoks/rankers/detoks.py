@@ -51,6 +51,8 @@ def harm_penalty(ctx: RankContext, v: Video) -> float:
 
 def passive_fatigue(ctx: RankContext, v: Video) -> float:
     """Long autopilot streaks in a category count against more of it (vs. Baseline, which rewards them)."""
+    if ctx.session.taste.hold:
+        return 0.0
     return -min(1.0, ctx.session.passive_streak(v.root_id) / 3) * (1 - ctx.session.taste.learn_from)
 
 
@@ -69,8 +71,8 @@ class DetoksRanker(Ranker):
     CAP_WINDOW = 5            # ... raised for a topic the viewer set to a larger share (topic_cap)
     RECENT_WINDOW = 9         # shown clips the rerank looks back at
     CALIBRATION = 0.5         # how strongly the feed follows the believed topic mix (target_mix)
-    # Preference knobs: shares/comments/likes reinforce a topic; passive watch time barely does.
-    WATCH_WEIGHT = 0.2
+    # Preference knobs: shares/comments/likes reinforce a topic; passive watch time does not ...
+    WATCH_WEIGHT = 0.0
     ACTIVE_WEIGHT = 1.0
     # ... unless the viewer asks to be read by what they watch (Taste.learn_from = 1):
     WATCH_WEIGHT_MAX = 1.5
@@ -132,7 +134,7 @@ class DetoksRanker(Ranker):
         """The share of the feed each topic should get, so what the app shows as your mix is what you're served.
         Watching a topic on autopilot halves its share at most, unless the viewer set the mix by hand."""
         def autopilot(c: int) -> float:
-            return 0.0 if session.taste.mix else min(1.0, session.passive_streak(c) / 3) * (1 - session.taste.learn_from)
+            return 0.0 if session.taste.mix or session.taste.hold else min(1.0, session.passive_streak(c) / 3) * (1 - session.taste.learn_from)
 
         want = {c: pref.get(c, 0.0) * (1 - 0.5 * autopilot(c)) for c in {v.root_id for v in candidates}}
         # Variety flattens the mix toward even; "stick to what I like" sharpens it. 0.5 leaves it as it is.

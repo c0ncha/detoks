@@ -47,6 +47,7 @@ class SteerIn(BaseModel):
     past_since: int = Field(default=0, ge=0)  # the same for `past`: earlier-feed events from here on still teach
     variety: float = Field(default=0.5, ge=0, le=1)
     learn_from: float = Field(default=0.0, ge=0, le=1)
+    hold: bool = False  # "Learn from: what I set"
     rules: list[Annotated[str, Field(max_length=MAX_WORDS)]] = Field(default_factory=list, max_length=MAX_RULES)
 
 
@@ -87,6 +88,7 @@ def build_session(body: DeviceIn, user: UserProfile, ranker: Ranker) -> Session:
         taste.less.update({c: max(0, n) for c, n in body.steer.less.items()})
         taste.blocked.update(body.steer.blocked)
         taste.variety, taste.learn_from = body.steer.variety, body.steer.learn_from
+        taste.hold = body.steer.hold
         taste.hidden = set().union(*(matching(words, catalog) for words in body.steer.rules))
         subs = set(body.steer.blocked_subtopics)
         taste.hidden |= {v.pid for v in catalog.videos if v.subtopic and v.subtopic in subs}
@@ -99,7 +101,7 @@ def build_session(body: DeviceIn, user: UserProfile, ranker: Ranker) -> Session:
         if e.pid in catalog:
             ev = _event(e, catalog)
             s.past_seconds[ev.root_id] += ev.watch_seconds
-            if taste.mix is None or i >= body.steer.past_since:
+            if not taste.hold and (taste.mix is None or i >= body.steer.past_since):
                 ranker.learn(learned, ev, taste)
 
     taste.remember_shown(ranker.name, body.history)
@@ -107,8 +109,9 @@ def build_session(body: DeviceIn, user: UserProfile, ranker: Ranker) -> Session:
     for i, e in enumerate(body.events):
         if e.pid in catalog:
             ev = _event(e, catalog)
-            # Only the newest event's effect is reported, so only that one is worth measuring.
-            record(ranker, s, ev, catalog.get(e.pid).category, measure=i == len(body.events) - 1)
+            record(ranker, s, ev, catalog.get(e.pid).category)
+            if i < s.taught_from:
+                s.last_change = ""  # already part of the mix the viewer set: no longer a change to report
         elif i < s.taught_from:
             s.taught_from -= 1  # a vanished clip shifts where teaching resumes
     if body.feedback and ranker.steerable and body.feedback.pid in catalog:
