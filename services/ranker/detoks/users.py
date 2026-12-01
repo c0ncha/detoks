@@ -43,6 +43,9 @@ PERSONAS: dict[str, UserProfile] = {
                  {7: 4, 12: 3, 10: 2, 9: 2, 15: 2, 11: 1}, mean_watch_ratio=0.45),
     ]
 }
+# "Design your own": no taste yet, so every topic starts equal. The floor is one topic's share of an even mix,
+# which keeps one like from outweighing everything else.
+PERSONAS["you"] = UserProfile("you", {}, "You", "A fresh start: every topic equal until you say otherwise.", floor=1 / 13)
 
 
 def load_dataset_users(data_dir: Path | str = config.DATA_DIR) -> dict[str, UserProfile]:

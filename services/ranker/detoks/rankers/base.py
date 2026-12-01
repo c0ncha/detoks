@@ -18,6 +18,7 @@ from typing import Callable, Literal
 
 from ..catalog import Catalog, Video
 from ..session import Session, WatchEvent
+from ..taste import Taste
 from ..users import UserProfile
 
 
@@ -132,7 +133,7 @@ class Ranker(ABC):
         from .signals import session_preference
         return session_preference(user, session, self.catalog.root_ids)
 
-    def learn(self, learned: Counter[int], event: WatchEvent) -> None:
+    def learn(self, learned: Counter[int], event: WatchEvent, taste: Taste) -> None:
         """Update this ranker's persistent per-viewer topic weights (Taste.learned) from one watch event.
         Learn from the ranker's own objective. Default: learn nothing."""
 

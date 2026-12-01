@@ -93,7 +93,7 @@ def record(ranker: Ranker, session: Session, event: WatchEvent, category: str, m
 
 def _learn(ranker: Ranker, session: Session, event: WatchEvent) -> None:
     if len(session.events) > session.taught_from:  # earlier events are already part of the viewer's own mix
-        ranker.learn(session.taste.learned_for(ranker.name), event)
+        ranker.learn(session.taste.learned_for(ranker.name), event, session.taste)
 
 
 def change_note(event: WatchEvent, category: str, delta: float) -> str:

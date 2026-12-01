@@ -9,13 +9,14 @@ A profile can outlive a catalog, so clips that no longer exist are skipped, neve
 """
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 from .catalog import Catalog
 from .feed import record
 from .rankers import Ranker
+from .rules import MAX_RULES, MAX_WORDS, matching
 from .session import Session, SessionSettings, WatchEvent
 from .taste import FEEDBACK_NOTES, Taste
 from .users import UserProfile
@@ -42,6 +43,10 @@ class SteerIn(BaseModel):
     # edit; events from index mix_since of this feed onward still teach.
     mix: dict[int, float] | None = Field(default=None, max_length=100)
     mix_since: int = Field(default=0, ge=0)
+    past_since: int = Field(default=0, ge=0)  # the same for `past`: earlier-feed events from here on still teach
+    variety: float = Field(default=0.5, ge=0, le=1)
+    learn_from: float = Field(default=0.0, ge=0, le=1)
+    rules: list[Annotated[str, Field(max_length=MAX_WORDS)]] = Field(default_factory=list, max_length=MAX_RULES)
 
 
 class FeedbackIn(BaseModel):
@@ -79,15 +84,19 @@ def build_session(body: DeviceIn, user: UserProfile, ranker: Ranker) -> Session:
     if ranker.steerable:
         taste.less.update({c: max(0, n) for c, n in body.steer.less.items()})
         taste.blocked.update(body.steer.blocked)
+        taste.variety, taste.learn_from = body.steer.variety, body.steer.learn_from
+        taste.hidden = set().union(*(matching(words, catalog) for words in body.steer.rules))
     total = sum(max(0.0, w) for w in mix.values()) if mix else 0.0
     if total > 0:
         taste.mix = {c: max(0.0, w) / total for c, w in mix.items()}
         s.taught_from = body.steer.mix_since
-    else:
-        learned = taste.learned_for(ranker.name)
-        for e in body.past:
-            if e.pid in catalog:
-                ranker.learn(learned, _event(e, catalog))
+    learned = taste.learned_for(ranker.name)
+    for i, e in enumerate(body.past):
+        if e.pid in catalog:
+            ev = _event(e, catalog)
+            s.past_seconds[ev.root_id] += ev.watch_seconds
+            if taste.mix is None or i >= body.steer.past_since:
+                ranker.learn(learned, ev, taste)
 
     taste.remember_shown(ranker.name, body.history)
     s.served = list(body.shown)

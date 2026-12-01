@@ -41,8 +41,9 @@ def session_preference(user: UserProfile, session: Session, root_ids: list[int],
     total_active = sum(active.values()) + PRIOR_ACTIONS
     learned = session.taste.learned_for(session.ranker)
     mix = session.taste.mix
+    total_pref = sum(user.pref(c) for c in root_ids) or 1.0  # shares of the topics this catalog actually has
     raw = {
-        c: (user.pref(c) if mix is None else mix.get(c, 0.0)) + learned[c] + watch_weight * secs[c] / total_secs + active_weight * active[c] / total_active
+        c: (user.pref(c) / total_pref if mix is None else mix.get(c, 0.0)) + learned[c] + watch_weight * secs[c] / total_secs + active_weight * active[c] / total_active
         for c in root_ids
     }
     top = max(raw.values(), default=1.0) or 1.0
