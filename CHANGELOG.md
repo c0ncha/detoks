@@ -5,6 +5,11 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 ## Unreleased
 
 ### Added
+- After every 20 clips Detoks stops on a set card: time and topics, how well the set matched and how the next compares, three skippable questions (how you feel, which clip you just watched, whether to try another topic), then Take a break or Next 20. The typical feed stays endless.
+- Comments: private notes kept on the device. The feed learns that you commented, never what you wrote.
+- "Not for me" has real buttons and can block just one subtopic. A note says what richer labels would allow.
+- Homepage: Make it yours / Or start from someone / What you're used to (the typical feed, with TikTok and Instagram marks), how it works, and "What your taps are worth" with numbers measured from the rankers.
+- The editor is a labeled Edit button, and shows how many clips you've seen.
 - Sets: Detoks ends every 20 clips and continues only when asked (`sets_done`). `POST /recap` describes the set just finished, how well it and the next one fit by the same score, a recall question, and a topic to try (`detoks/sets.py`).
 - Blocking one subtopic (`blocked_subtopics`), e.g. Latin & ballroom without the rest of Dance, using the clip labels.
 - `GET /signals`: what one watch, like, comment or send is worth to each ranker, measured by running it (`detoks/worth.py`). Within a feed Detoks now weighs sends over comments over likes; they used to count the same.
@@ -49,6 +54,7 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 - CLAUDE.md is now a short router to the area skills. Data rules moved to `detoks-data` and the tests-first details to `detoks-quality`.
 
 ### Fixed
+- Liking or commenting on your top topic read "no change" in the strip, because the note compared a score already at its maximum. It now compares the topic's share.
 - A skip counted as a vote for its topic: the second or so before swiping away went into the ranker's watch-time share, so one skip could take a topic from 25% to 70% of Baseline's feed, and the strip read "Skipped Food → more Food". Skipped clips (under 20% watched) now add nothing to preferences or to Baseline's learning, while still counting as time spent. Simulation numbers will shift.
 - CI's typecheck failed on a fresh clone (`Cannot find name 'LayoutProps'`): Next generates those types only during dev or build. `npm run typecheck` runs `next typegen` first; CI, `make test` and the quality skill use it.
 

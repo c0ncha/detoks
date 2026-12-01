@@ -116,7 +116,8 @@ The goal: anyone can open the app, choose or design an algorithm, and see their 
 | 3 | Deploy with a passcode | 2 |
 | 4 ◐ | Clip labels: captions, subtopics, keywords, harms. Made and used locally; still to push to the R2 bucket so other machines get them | |
 | 5 ✅ | Your algorithm: bubbles, sliders, rules, Up next, ban, reset | 1, 2 (rules are better after 4) |
-| 6 | Comments, strip with watch time, explanations only behind **i** | 2 |
+| 6 ✅ | Comments, strip with watch time, explanations only behind **i** | 2 |
+| 6b ✅ | Sets of 20 with an honest summary and questions, block one subtopic, "What your taps are worth" | 5 |
 | 7 | Linked side by side | 1, 2 |
 | 8 | Visual design pass with Nathan, phone testing, rehearsal | all |
 
@@ -125,6 +126,16 @@ After the baseline works and looks good (Nathan, 2026-11-30):
 - **Share a challenge with a friend**, offered only on clips that suit it (several people, a dance challenge). The `do_together` clip label is the first attempt at finding those.
 - **Your boundaries**: daily time, and how long until a required break. Proposed rules: the viewer sets them; tightening applies at once and loosening applies tomorrow; a limit lands between clips, never mid-clip; the break's length is chosen up front, and the screen says when it ends. This departs from docs/design.md ("swipe to keep watching"), because the viewer chose the limit in advance.
 - **Accountability partner**: loosening a limit needs a code from a friend or loved one who has the app. Proposed rules: the two phones pair by QR code and share a secret, so the partner's app can show a short-lived code with no server; the partner can approve a change but never sees what you watch and can't set your limits; you can remove a partner after a one-day wait, so nobody is locked in. Limit of a web demo: clearing browser data clears the boundary.
+
+Also open, from our conversations:
+
+- **Deeper categories**: a vision pass over the clips to check the text-only labels, find clips with several people or a dance challenge, and bubbles you can open into subtopics.
+- **Rules that understand meaning**: "diet" should also find "weight loss" and "slimming". Today rules match words only.
+- **Harm controls**: the labels now carry harm scores, so "keep out body-image content" could be a switch.
+- **Kid's feed for parents**: show and edit the rules, which are fixed in code today.
+- **Scripted demo mode**: hide weak clips (text-only, black frames, George's exercise diagram) and reset between visitors.
+- **Where the profile goes next**: export your algorithm as a file and load it on another device.
+- **Results for the writeup**: re-run the simulation on the new rankers and compare at equal length.
 
 Cut for now: Postgres, the parent settings screen, the simulation dashboard. What a real platform could do beyond this is in [docs/at-scale.md](docs/at-scale.md).
 

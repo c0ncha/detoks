@@ -84,11 +84,17 @@ def record(ranker: Ranker, session: Session, event: WatchEvent, category: str, m
         session.record(event)
         _learn(ranker, session, event)
         return
-    before = ranker.preferences(session.user, session).get(event.root_id, 0.0)
+    before = _share(ranker, session, event.root_id)
     session.record(event)
     _learn(ranker, session, event)
-    after = ranker.preferences(session.user, session).get(event.root_id, 0.0)
+    after = _share(ranker, session, event.root_id)
     session.last_change = change_note(event, category, after - before)
+
+
+def _share(ranker: Ranker, session: Session, root_id: int) -> float:
+    """The topic's share of the believed mix. (Preferences alone are scaled to max = 1, so the top topic can't rise.)"""
+    prefs = ranker.preferences(session.user, session)
+    return prefs.get(root_id, 0.0) / (sum(prefs.values()) or 1.0)
 
 
 def _learn(ranker: Ranker, session: Session, event: WatchEvent) -> None:

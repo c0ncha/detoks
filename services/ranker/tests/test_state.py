@@ -48,3 +48,12 @@ def test_no_videos_like_this_drops_the_topic_from_the_mix(c):
     assert d.share(other["category"]) == 0.0
     assert other["category"] in state["blocked"]
     assert state["last_change"] == f"No more {other['category']}"
+
+
+def test_acting_on_your_top_topic_is_reported_as_more_of_it(c):
+    d = Device(c, "gamer", "detoks")
+    top = d.items(1)[0]
+    before = d.share("Gaming")
+    d.watch(top, commented=True)
+    assert top["category"] == "Gaming" and d.share("Gaming") > before
+    assert d.state()["last_change"] == "Commented on Gaming → more Gaming"

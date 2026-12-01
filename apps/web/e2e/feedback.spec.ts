@@ -37,3 +37,26 @@ test("'Show less of this' confirms what changed and can be undone", async ({ pag
   await sheet.getByRole("button", { name: "Undo" }).click();
   await expect(sheet.getByRole("status")).toContainText(`Back to normal for ${topic}.`);
 });
+
+test("you can block just one kind of a topic, and the choices look and act like buttons", async ({ page }) => {
+  await page.goto("/feed?user=george&ranker=detoks");
+  await expectClipPlaying(page);
+  const { card, topic } = await onScreen(page);
+  const sub = await card.getByLabel(/^Subtopic: /).innerText();
+  await card.getByRole("button", { name: "Not for me" }).click();
+  const sheet = page.getByRole("dialog", { name: "Not for me" });
+  await expect(sheet.getByText(/richer labels/)).toBeVisible();
+  for (const name of [/^Show less of this/, /^No videos like this/, /^Block just/]) {
+    const box = (await sheet.getByRole("button", { name }).boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(52);
+  }
+  await sheet.getByRole("button", { name: /^Block just/ }).click();
+  await expect(sheet.getByRole("status")).toContainText(`You won't see ${sub} videos.`);
+  await sheet.getByRole("button", { name: "Done" }).click();
+
+  await page.getByRole("button", { name: "Edit your algorithm" }).click();
+  const editor = page.getByRole("dialog", { name: "Your algorithm" });
+  await expect(editor.getByRole("button", { name: new RegExp(`^${topic}:`) })).toBeVisible(); // the topic itself stays
+  await editor.getByRole("button", { name: `Allow ${sub} again` }).click();
+  await expect(editor.getByRole("button", { name: `Allow ${sub} again` })).toHaveCount(0);
+});

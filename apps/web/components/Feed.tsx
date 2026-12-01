@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Decision, type DeviceBody, type FeedbackKind, type FeedItem, type FeedStatus, type RankerName, type RankerState, type Recap, type Steer, type WatchEventIn } from "@/lib/api";
-import { applyFeedback, clearViewer, emptySteer, saveLog, saveSteer, startFeed, type FeedLog } from "@/lib/viewer";
+import { setShare } from "@/lib/bubbles";
+import { addComment, applyFeedback, clearViewer, emptySteer, loadComments, saveLog, saveSteer, startFeed, type FeedLog } from "@/lib/viewer";
 import AlgorithmEditor from "./AlgorithmEditor";
 import BehindTheScenes from "./BehindTheScenes";
 import { Pencil } from "./icons";
 import HorizonProgress from "./HorizonProgress";
+import SetCard from "./SetCard";
 import VideoCard from "./VideoCard";
 import { YourFeedPanel, YourFeedStrip } from "./YourFeed";
 
@@ -61,6 +63,8 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
   const [feedTotal, setFeedTotal] = useState<number | null>(null); // finite feeds only
   const [rankerState, setRankerState] = useState<RankerState | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [setNumber, setSetNumber] = useState(1);
+  const [seen, setSeen] = useState({ seen: 0, total: 0 });
   const [upNext, setUpNext] = useState<Decision | null>(null);
   const [editing, setEditing] = useState(false);
   const [locked, setLocked] = useState(false); // "you can't edit this one" is showing
@@ -76,6 +80,7 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
   const reachedPids = useRef<number[]>([]);
   const steer = useRef(emptySteer());
   const lastBreak = useRef(0);
+  const setsDone = useRef(0);
   const editRequest = useRef<Promise<unknown> | null>(null);
 
   const show = useCallback((next: Row[]) => {
@@ -85,7 +90,7 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
 
   const body = useCallback((shown: number[]): DeviceBody => ({
     user_id: userId, ranker, n: AHEAD, past: past.current.events, history: past.current.shown,
-    events: log.current.map((l) => l.event), shown, last_break_minutes: lastBreak.current,
+    events: log.current.map((l) => l.event), shown, last_break_minutes: lastBreak.current, sets_done: setsDone.current,
     daily_cap_minutes: dailyCapMinutes, feed_size: feedSize, steer: steer.current,
   }), [userId, ranker, dailyCapMinutes, feedSize]);
 
@@ -111,6 +116,8 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
       setFeedTotal(answer.status.feed_size);
       setRankerState(answer.state);
       setUpNext(answer.decision);
+      setSetNumber(answer.status.set_number);
+      if (answer.decision) setSeen({ seen: answer.decision.pool.watched, total: answer.decision.pool.total });
       setError(null);
       return answer.message;
     } catch (e) {
@@ -173,7 +180,7 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
   }, [userId]);
 
   const onFeedback = useCallback(async (item: FeedItem, kind: FeedbackKind) => {
-    setSteer(applyFeedback(steer.current, kind, item.root_id));
+    setSteer(applyFeedback(steer.current, kind, item.root_id, item.subtopic));
     return replan(0, { pid: item.pid, kind });
   }, [setSteer, replan]);
 
@@ -188,6 +195,17 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
     return editRequest.current;
   }, [setSteer, replan]);
 
+  const nextSet = useCallback(() => {
+    setsDone.current++;
+    replan(0);
+  }, [replan]);
+
+  /** "Try Travel for a bit": half of the next set's mix goes to the new topic, and everything else makes room. */
+  const tryTopic = useCallback((rootId: number) => {
+    const mix = Object.fromEntries((rankerState?.topics ?? []).map((t) => [t.root_id, t.share]));
+    onEdit({ mix: setShare(mix, rootId, 0.5), less: {} });
+  }, [rankerState, onEdit]);
+
   const resetTaste = useCallback(async () => {
     clearViewer(userId);
     past.current = { events: [], shown: [] };
@@ -197,9 +215,10 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
     await replan(0);
   }, [userId, replan]);
 
-  // Videos reached so far, counting the one on screen; the whole day once the end card is reached.
+  // Videos reached in this set, counting the one on screen; the whole set once its end card is reached.
   const atEnd = rows[active]?.kind === "end";
-  const reached = atEnd ? feedTotal ?? 0 : rows.slice(0, active + 1).filter((r) => r.kind === "video").length;
+  const reached = atEnd ? feedTotal ?? 0
+    : rows.slice(0, active + 1).filter((r) => r.kind === "video").length - (setNumber - 1) * (feedTotal ?? 0);
 
   const activeRow = rows[active];
   const phone = (
@@ -212,10 +231,10 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
           {header}
           <button aria-label="Edit your algorithm" aria-pressed={editing} disabled={!rankerState}
             onClick={() => (ranker === "detoks" ? setEditing((e) => !e) : setLocked((l) => !l))}
-            className={`-m-2 grid size-11 shrink-0 place-items-center rounded-full ${editing ? "text-sun" : "text-paper"} [filter:drop-shadow(0_1px_2px_rgba(0,0,0,.6))]`}>
-            <Pencil locked={ranker !== "detoks"} />
+            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full pl-2.5 pr-3.5 text-sm font-semibold active:scale-95 ${ranker !== "detoks" ? "bg-ink/60 text-mist" : editing ? "bg-paper text-ink" : "bg-sun text-ink"}`}>
+            <Pencil locked={ranker !== "detoks"} className="size-[18px]" />Edit
           </button>
-          {feedTotal !== null ? <HorizonProgress current={Math.max(reached, 1)} total={feedTotal} /> : <div className="flex-1" />}
+          {feedTotal !== null ? <HorizonProgress current={Math.max(reached, 1)} total={feedTotal} set={setNumber} /> : <div className="flex-1" />}
         </div>
         {locked && (
           <button role="status" onClick={() => setLocked(false)} className="mt-2 w-full rounded-xl bg-ink/90 px-4 py-3 text-left text-sm">
@@ -233,10 +252,14 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
             {row.kind === "video" && (
               <VideoCard item={row.item} active={i === active} muted={muted}
                 onToggleMute={() => setMuted((m) => !m)} onReport={(e, when) => onReport(row.key, e, when)}
+                loadComments={() => loadComments(userId, row.item.pid)} onComment={(text) => addComment(userId, row.item.pid, text)}
                 onFeedback={ranker === "detoks" ? (k) => onFeedback(row.item, k) : undefined} />
             )}
             {row.kind === "break" && <BreakCard message={row.message} />}
-            {row.kind === "end" && <EndCard status={row.status} active={i === active} loadRecap={loadRecap} />}
+            {row.kind === "end" && row.status.reason === "feed_complete" && (
+              <SetCard key={setNumber} active={i === active} load={loadRecap} onTry={tryTopic} onNext={nextSet} />
+            )}
+            {row.kind === "end" && row.status.reason !== "feed_complete" && <EndCard status={row.status} active={i === active} loadRecap={loadRecap} />}
           </div>
         ))}
         {rows.length === 0 && !error && <div className="p-6 text-center text-mist">Loading…</div>}
@@ -245,7 +268,7 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
     </div>
   );
   const editor = editing && rankerState && (
-    <AlgorithmEditor state={rankerState} steer={shownSteer} beside={behindScenes !== undefined} onChange={onEdit} onReset={resetTaste}
+    <AlgorithmEditor state={rankerState} steer={shownSteer} beside={behindScenes !== undefined} seen={seen} onChange={onEdit} onReset={resetTaste}
       upNext={rows.slice(active + 1).flatMap((r) => (r.kind === "video" ? [r.item] : [])).slice(0, 5)} onClose={() => setEditing(false)} />
   );
   if (behindScenes === undefined) return <div className="relative h-full">{phone}{editor}</div>;
@@ -265,11 +288,11 @@ export default function Feed({ userId, ranker, label, dailyCapMinutes, feedSize,
 
 function BreakCard({ message }: { message: string }) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 bg-emerald-950 p-8 text-center text-white">
-      <div className="text-4xl">🌿</div>
+    <div className="flex h-full flex-col items-center justify-center gap-3 bg-gradient-to-b from-moss to-ink p-8 text-center">
+      <span aria-hidden className="size-16 rounded-full bg-sun shadow-[0_0_50px] shadow-sun/50" />
       <div className="text-xl font-semibold">Time for a break?</div>
-      <p className="text-white/80">{message}</p>
-      <p className="text-sm text-white/50">Swipe up to keep watching.</p>
+      <p className="text-paper/85">{message}</p>
+      <p className="text-sm text-paper/60">Swipe up to keep watching.</p>
     </div>
   );
 }
@@ -287,13 +310,13 @@ function EndCard({ status, active, loadRecap }: {
   }, [active, loadRecap]);
 
   return (
-    <div className="flex h-full flex-col justify-center gap-4 bg-indigo-950 p-8 text-white">
+    <div className="flex h-full flex-col justify-center gap-4 bg-gradient-to-b from-plum to-ink p-8">
       <div className="text-2xl font-semibold">That&apos;s it for today</div>
-      <p className="text-white/80">{status.message}</p>
+      <p className="text-paper/85">{status.message}</p>
       {recap && (
         <div className="space-y-1 text-sm">
           <div>{recap.minutes_watched.toFixed(1)} min · {recap.videos_watched} videos · {recap.shares} shared</div>
-          <div className="text-white/60">Topics</div>
+          <div className="text-paper/60">Topics</div>
           {Object.entries(recap.minutes_by_category).slice(0, 6).map(([cat, min]) => (
             <div key={cat} className="flex justify-between"><span>{cat}</span><span>{min.toFixed(1)} min</span></div>
           ))}

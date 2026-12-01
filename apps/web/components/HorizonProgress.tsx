@@ -1,8 +1,8 @@
 /**
- * "Today's N": a thin horizon line with a sun dot that moves one step per video and warms toward dusk
+ * "Today's N", one set at a time: a thin horizon line with a sun dot that moves one step per video and warms toward dusk
  * near the end. Only finite feeds have one; it never resets or loops (docs/design.md).
  */
-export default function HorizonProgress({ current, total }: { current: number; total: number }) {
+export default function HorizonProgress({ current, total, set = 1 }: { current: number; total: number; set?: number }) {
   const frac = total > 0 ? Math.min(current / total, 1) : 0;
   const nearEnd = total - current < 3;
   return (
@@ -23,7 +23,7 @@ export default function HorizonProgress({ current, total }: { current: number; t
         />
       </div>
       <span className="text-xs font-medium tabular-nums text-paper/80 [text-shadow:0_1px_2px_rgba(0,0,0,.5)]">
-        {current}/{total}
+        {set > 1 && <span className="mr-1.5 text-sun">Set {set}</span>}{current}/{total}
       </span>
     </div>
   );

@@ -22,7 +22,7 @@ Today's feed is a day, and a day ends.
 3. **No guilt.** Copy points to the user's own choices ("You set 25 minutes. You're at 24.") and frames gains, not shame. Never write a "No, I like wasting time"-style button.
 4. **No variable rewards.** No public like or share counts, streaks, flames, leaderboards, confetti or surprise unlocks. Any acknowledgment is predictable and calm.
 5. **Explain the algorithm.** Every video can answer "Why this?" in plain language, with controls that actually change the feed.
-6. **Endings stay endings.** The recap has nothing below it, ever.
+6. **Endings are real choices** (changed 2026-11-30, Nathan; was "nothing below the recap, ever"). Detoks comes in sets of 20. After each one the feed stops, says honestly what that was and how the next set compares, and goes on only if asked. Stopping is the primary button. A time cap is still an ending.
 7. **Honesty.** Compare mode is labeled as a simulation.
 
 ## Visual language
@@ -86,5 +86,5 @@ References (study these, don't copy them; Figma Community files are CC BY 4.0, s
 Genre conventions are fine: vertical swipe, right rail, bottom sheets, breathing circles, intention prompts, "you've reached the end". **Not** fine:
 - Other apps' logos, icons, wordmarks, feature names or exact copy lines.
 - Distinctive trade dress: cyan/red glitch accents, spinning record discs, gem or crystal renders, hourglass illustrations, navy-and-periwinkle schemes, emoji intention grids.
-- Real third-party app icons inside our UI.
+- Real third-party app icons inside our UI. *One exception (Nathan, 2026-11-30): plain one-color TikTok and Instagram marks on the homepage's Typical feed tile, to say what it stands for, always with the "not affiliated" line.*
 - Reference screenshots in this repo. It's public.

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FeedbackKind, FeedItem, WatchEventIn } from "@/lib/api";
-import { Heart, Info, NotForMe, Send, Sound } from "./icons";
+import CommentSheet from "./CommentSheet";
+import { Comment, Heart, Info, NotForMe, Send, Sound } from "./icons";
 import NotForMeSheet from "./NotForMeSheet";
 
 const DOUBLE_TAP_MS = 250;
@@ -16,11 +17,14 @@ interface Props {
   // the viewer swipes) and when they leave ("leave"). Each call replaces the card's previous report.
   onReport: (e: WatchEventIn, when: "action" | "leave") => void;
   // "Not for me" feedback on this video's topic; resolves to the confirmation message. Absent = can't be steered.
+  // Private comments on this clip; `onComment` saves one on the device and returns them all.
+  loadComments: () => string[];
+  onComment: (text: string) => string[];
   onFeedback?: (kind: FeedbackKind) => Promise<string>;
 }
 
 /** One full-height clip. Plays while active; reports actions as they happen and watch time when the user swipes away. */
-export default function VideoCard({ item, active, muted, onToggleMute, onReport, onFeedback }: Props) {
+export default function VideoCard({ item, active, muted, onToggleMute, onReport, loadComments, onComment, onFeedback }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
   const watched = useRef(0);       // seconds played on this card (loops and return visits count)
   const lastTime = useRef(0);
@@ -28,7 +32,9 @@ export default function VideoCard({ item, active, muted, onToggleMute, onReport,
   const [shared, setShared] = useState(false);
   const [showWhy, setShowWhy] = useState(false);
   const [showNotForMe, setShowNotForMe] = useState(false);
-  const actions = useRef({ liked: false, shared: false });
+  const [comments, setComments] = useState<string[] | null>(null); // the sheet is open when not null
+  const [commented, setCommented] = useState(false);
+  const actions = useRef({ liked: false, shared: false, commented: false });
   const onReportRef = useRef(onReport);
   useEffect(() => { onReportRef.current = onReport; });
   const report = (when: "action" | "leave") => onReportRef.current({
@@ -48,7 +54,7 @@ export default function VideoCard({ item, active, muted, onToggleMute, onReport,
       return () => {
         v.pause();
         // Below 0.3 s with no action is almost always React StrictMode's dev-only double effect, not a real view.
-        if (watched.current - from < 0.3 && !a.liked && !a.shared) return;
+        if (watched.current - from < 0.3 && !a.liked && !a.shared && !a.commented) return;
         reportRef.current("leave");
       };
     }
@@ -81,7 +87,7 @@ export default function VideoCard({ item, active, muted, onToggleMute, onReport,
     setBurst((b) => b + 1);
   };
 
-  const act = (key: "liked" | "shared", on: boolean, set: (b: boolean) => void) => {
+  const act = (key: "liked" | "shared" | "commented", on: boolean, set: (b: boolean) => void) => {
     if (actions.current[key] === on) return;
     actions.current[key] = on;
     set(on);
@@ -120,6 +126,7 @@ export default function VideoCard({ item, active, muted, onToggleMute, onReport,
           <span aria-hidden className="size-1.5 rounded-full bg-sun" />
           {item.category}
         </span>
+        {item.subtopic && <span aria-label={`Subtopic: ${item.subtopic}`} className="ml-2 text-xs text-paper/80">{item.subtopic}</span>}
         <p className="line-clamp-2 text-[15px] font-medium leading-snug">{item.title}</p>
         {item.flagged && (
           <div className="mt-2 inline-block rounded-full bg-ochre/90 px-2.5 py-0.5 text-xs font-medium text-ink">
@@ -132,6 +139,9 @@ export default function VideoCard({ item, active, muted, onToggleMute, onReport,
       <div className="absolute bottom-24 right-2 flex flex-col items-center gap-5 text-paper [filter:drop-shadow(0_1px_2px_rgba(0,0,0,.5))]">
         <RailButton label="Like" pressed={liked} onClick={() => toggle("liked", setLiked)}>
           <Heart filled={liked} className={liked ? "text-ember" : ""} />
+        </RailButton>
+        <RailButton label="Comment" pressed={commented} onClick={() => setComments(loadComments())}>
+          <Comment filled={commented} className={commented ? "text-sun" : ""} />
         </RailButton>
         <RailButton label="Send to a friend" pressed={shared} onClick={() => toggle("shared", setShared)}>
           <Send filled={shared} className={shared ? "text-sage" : ""} />
@@ -149,8 +159,12 @@ export default function VideoCard({ item, active, muted, onToggleMute, onReport,
         </RailButton>
       </div>
 
+      {comments && (
+        <CommentSheet comments={comments} onClose={() => setComments(null)}
+          onPost={(text) => { setComments(onComment(text)); act("commented", true, setCommented); }} />
+      )}
       {showWhy && <WhySheet item={item} onClose={() => setShowWhy(false)} />}
-      {showNotForMe && onFeedback && <NotForMeSheet topic={item.category} onChoose={onFeedback} onClose={() => setShowNotForMe(false)} />}
+      {showNotForMe && onFeedback && <NotForMeSheet item={item} onChoose={onFeedback} onClose={() => setShowNotForMe(false)} />}
     </div>
   );
 }
