@@ -6,12 +6,22 @@ async function openEditor(page: Page, query = "user=you&ranker=detoks") {
   await page.goto(`/feed?${query}`);
   await expectClipPlaying(page);
   await page.getByRole("button", { name: "Edit your algorithm" }).click();
-  return page.getByRole("dialog", { name: "Your algorithm" });
+  const editor = page.getByRole("dialog", { name: "Your algorithm" });
+  await settled(editor); // clicking a moving bubble makes Playwright scroll the panel
+  return editor;
 }
 
 const bubble = (editor: ReturnType<Page["getByRole"]>, topic: string) => editor.getByRole("button", { name: new RegExp(`^${topic}:`) });
 const wanted = async (editor: ReturnType<Page["getByRole"]>, topic: string) =>
   Number((await bubble(editor, topic).getAttribute("aria-label"))!.match(/(\d+)% wanted/)![1]);
+/** Click away from the bubble being edited, which sets its size and lets the others settle around it. */
+const clickOff = (editor: ReturnType<Page["getByRole"]>) => editor.getByText("Outline: what you want.").click();
+/** Wait until the bubbles have stopped moving. */
+async function settled(editor: ReturnType<Page["getByRole"]>) {
+  const all = () => editor.getByRole("group", { name: "Topics" }).locator("g[role=button]").evaluateAll((gs) => gs.map((g) => g.getAttribute("transform")!.match(/-?[\d.]+/g)!.map((n) => Math.round(Number(n))).join()).join("|"));
+  let last = "";
+  await expect.poll(async () => { const now = await all(), same = now === last; last = now; return same; }, { intervals: [300], timeout: 10_000 }).toBe(true);
+}
 const upNext = (editor: ReturnType<Page["getByRole"]>) => editor.getByRole("list", { name: "Up next" });
 
 async function topicOnScreen(page: Page) {
@@ -31,6 +41,7 @@ test("More grows a topic, shrinks the others, and changes what's up next and the
   await bubble(editor, "Food").click();
   for (let i = 0; i < 4; i++) await editor.getByRole("button", { name: "More Food" }).click();
   await expect.poll(() => wanted(editor, "Food")).toBeGreaterThan(45);
+  await clickOff(editor);
   expect(await wanted(editor, "Gaming")).toBeLessThan(14);
   await expect.poll(() => upNext(editor).getByText("Food", { exact: true }).count()).toBeGreaterThanOrEqual(2);
 
@@ -40,11 +51,49 @@ test("More grows a topic, shrinks the others, and changes what's up next and the
   expect(seen).toContain("Food");
 });
 
+test("the other bubbles hold still while one is resized, and settle only after you click off it", async ({ page }) => {
+  const editor = await openEditor(page);
+  await bubble(editor, "Food").click();
+  const others = ["Gaming", "Looks", "Comedy", "Animals"];
+  const where = () => Promise.all(others.map(async (t) => (await bubble(editor, t).locator("circle").first().boundingBox())!));
+  const before = await where();
+  const moved = async () => Math.max(...(await where()).map((b, i) => Math.max(Math.abs(b.x - before[i].x), Math.abs(b.y - before[i].y), Math.abs(b.width - before[i].width))));
+
+  const h = (await editor.getByTestId("resize-handle").boundingBox())!;
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(h.x + h.width / 2 + 30, h.y + h.height / 2 - 30, { steps: 8 });
+  expect(await moved()).toBeLessThan(1.5); // mid-drag
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  expect(await moved()).toBeLessThan(1.5); // let go, but still on Food
+  const set = await wanted(editor, "Food");
+  expect(set).toBeGreaterThan(25);
+
+  await clickOff(editor);
+  await settled(editor);
+  expect(await moved()).toBeGreaterThan(5);
+  expect(Math.abs((await wanted(editor, "Food")) - set)).toBeLessThanOrEqual(1);
+});
+
+test("dragging a bubble around doesn't shove the others", async ({ page }) => {
+  const editor = await openEditor(page);
+  await settled(editor);
+  const from = (await bubble(editor, "Comedy").boundingBox())!, gaming = bubble(editor, "Gaming").locator("circle").first();
+  const before = await gaming.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(before!.x + before!.width / 2, before!.y + before!.height / 2, { steps: 8 });
+  const after = (await gaming.boundingBox())!;
+  expect(Math.hypot(after.x - before!.x, after.y - before!.y)).toBeLessThan(1.5);
+  await page.mouse.up();
+});
+
 test("dragging a bubble's handle outward grows it", async ({ page }) => {
   const editor = await openEditor(page);
   await bubble(editor, "Animals").click();
   const before = await wanted(editor, "Animals");
-  await page.waitForTimeout(1200); // let the bubbles settle
+  await settled(editor);
   const handle = (await editor.getByTestId("resize-handle").boundingBox())!;
   const b = (await bubble(editor, "Animals").locator("circle").first().boundingBox())!;
   const x = handle.x + handle.width / 2, y = handle.y + handle.height / 2;
@@ -58,14 +107,15 @@ test("dragging a bubble's handle outward grows it", async ({ page }) => {
 
 test("dropping a bubble on the ban target removes the topic, and it can be allowed again", async ({ page }) => {
   const editor = await openEditor(page);
-  await page.waitForTimeout(1200);
+  await settled(editor);
   const from = (await bubble(editor, "Comedy").boundingBox())!;
-  const bin = (await editor.getByTestId("ban-target").boundingBox())!;
+  const bin = (await editor.getByTestId("ban-target").boundingBox())!; // just below the bubbles
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(bin.x + bin.width / 2, bin.y + bin.height / 2, { steps: 8 });
   await page.mouse.up();
   await expect(bubble(editor, "Comedy")).toHaveCount(0);
+  await expect(editor.getByTestId("ban-target")).toContainText("Comedy"); // it stays in sight, in the banned color
   await expect(upNext(editor)).not.toContainText("Comedy");
 
   await editor.getByRole("button", { name: "Allow Comedy again" }).click();

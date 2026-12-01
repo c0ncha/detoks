@@ -26,17 +26,27 @@ export default function AlgorithmEditor({ state, steer, upNext, seen, beside, on
   const [draft, setDraft] = useState<Record<number, number> | null>(null); // a mix being edited, not yet confirmed
   const [selected, setSelected] = useState<number | null>(null);
   const edits = useRef(0);
+  // While a bubble is being resized, everything else shows as it was when the resize began ("click off" ends it).
+  const [frozen, setFrozen] = useState<{ id: number; mix: Record<number, number> } | null>(null);
+  const [overBan, setOverBan] = useState(false);
+  const shelf = useRef<HTMLDivElement>(null);
   const [start, setStart] = useState(() => Object.fromEntries(state.topics.map((t) => [t.root_id, t.share])));
 
   const mix = draft ?? Object.fromEntries(state.topics.map((t) => [t.root_id, t.share]));
   const seconds = state.topics.reduce((s, t) => s + t.watched_seconds, 0);
   const topics: Topic[] = [...state.topics].sort((a, b) => a.root_id - b.root_id).map((t) => ({
-    id: t.root_id, name: t.category, want: mix[t.root_id] ?? 0, watched: seconds > 0 ? t.watched_seconds / seconds : 0,
+    id: t.root_id, name: t.category, watched: seconds > 0 ? t.watched_seconds / seconds : 0,
+    want: (frozen && frozen.id !== t.root_id ? frozen.mix[t.root_id] : mix[t.root_id]) ?? 0,
   }));
   const raised = new Set(topics.filter((t) => t.want > (start[t.id] ?? 0) * 1.15 + 0.01).map((t) => t.id));
   const sel = topics.find((t) => t.id === selected);
 
+  const select = (id: number | null) => {
+    if (id !== selected) setFrozen(null);
+    setSelected(id);
+  };
   const want = (id: number, share: number) => {
+    if (frozen?.id !== id) setFrozen({ id, mix });
     const next = setShare(mix, id, share);
     const n = ++edits.current;
     setDraft(next);
@@ -45,13 +55,13 @@ export default function AlgorithmEditor({ state, steer, upNext, seen, beside, on
   const ban = (id: number) => {
     edits.current++;
     setDraft(null);
-    setSelected(null);
+    select(null);
     onChange({ blocked: [...steer.blocked.filter((b) => b !== id), id] });
   };
   const reset = async () => {
     edits.current++;
     setDraft(null);
-    setSelected(null);
+    select(null);
     await onReset();
     setStart({});
   };
@@ -64,6 +74,7 @@ export default function AlgorithmEditor({ state, steer, upNext, seen, beside, on
   return (
     <div className={`absolute inset-0 z-30 flex items-end ${beside ? "lg:static lg:z-auto lg:block lg:h-full lg:w-[26rem] lg:shrink-0" : ""}`}>
       <div role="dialog" aria-label="Your algorithm"
+        onPointerDown={(e) => { if (!(e.target as Element).closest("[data-bubbles]")) select(null); }}
         className={`no-scrollbar max-h-[94%] w-full overflow-y-auto rounded-t-3xl bg-night/95 px-5 pb-10 text-paper backdrop-blur ${beside ? "lg:h-full lg:max-h-full lg:rounded-none lg:border-l lg:border-paper/10 lg:bg-ink" : ""}`}>
         <div className="sticky top-0 z-10 -mx-5 flex items-center justify-between bg-night/95 px-5 py-3.5">
           <button onClick={reset} className="text-sm text-mist hover:text-paper">Reset</button>
@@ -73,20 +84,32 @@ export default function AlgorithmEditor({ state, steer, upNext, seen, beside, on
 
         <p className="text-center text-lg font-semibold leading-snug">{finding}</p>
         <p className="mt-1 text-center text-xs text-mist">Outline: what you want. Fill: what you&rsquo;ve watched.</p>
-        <Bubbles topics={topics} raised={raised} enough={enough} selected={selected} onSelect={setSelected} onWant={want} onBan={ban} />
+        <div data-bubbles>
+        <Bubbles topics={topics} raised={raised} enough={enough} editing={frozen?.id ?? null} banTarget={shelf}
+          selected={selected} onSelect={select} onOverBan={setOverBan} onWant={want} onBan={ban} />
+        </div>
+        <div ref={shelf} data-testid="ban-target"
+          className={`mt-1 flex min-h-14 flex-wrap items-center gap-2 rounded-2xl border border-dashed px-3 py-2 transition-colors ${overBan ? "border-ember bg-ember/35" : "border-ember/50 bg-ember/10"}`}>
+          <span className="text-xs font-medium text-ember">{state.banned.length ? "Banned" : "Drop a bubble here to ban it"}</span>
+          {state.banned.map((b) => (
+            <button key={b.root_id} aria-label={`Allow ${b.category} again`} onClick={() => onChange({ blocked: steer.blocked.filter((x) => x !== b.root_id) })}
+              className="flex min-h-10 items-center gap-2 rounded-full bg-ember px-3.5 text-sm font-semibold text-ink active:scale-95">{b.category}<span aria-hidden>↩</span></button>
+          ))}
+        </div>
 
-        <div className="mt-1 flex min-h-12 items-center justify-center gap-2">
+        <div data-bubbles className="mt-2 flex min-h-12 items-center justify-center gap-2">
           {sel ? (
             <>
               <button aria-label={`Less ${sel.name}`} onClick={() => want(sel.id, sel.want * 0.6)} className="h-11 flex-1 rounded-full bg-paper/10 text-sm font-medium active:scale-95">Less</button>
               <div className="w-32 text-center leading-tight">
                 <div className="truncate text-sm font-semibold">{sel.name}</div>
                 <div className="text-xs tabular-nums text-mist">{pct(sel.want)} of your feed</div>
+                {frozen && <div className="text-[11px] text-sun">Tap elsewhere to set</div>}
               </div>
               <button aria-label={`More ${sel.name}`} onClick={() => want(sel.id, sel.want * 1.35 + 0.03)} className="h-11 flex-1 rounded-full bg-sage text-sm font-semibold text-ink active:scale-95">More</button>
               <button aria-label={`Ban ${sel.name}`} onClick={() => ban(sel.id)} className="h-11 rounded-full px-3 text-sm text-ember">Ban</button>
             </>
-          ) : <p className="text-center text-sm text-mist">Tap a bubble, then drag its dot. Drag a bubble to Ban to remove it.</p>}
+          ) : <p className="text-center text-sm text-mist">Tap a bubble, then drag its dot to resize it.</p>}
         </div>
 
         <h3 className={`${label} mt-5`}>Up next</h3>
@@ -105,16 +128,10 @@ export default function AlgorithmEditor({ state, steer, upNext, seen, beside, on
 
         <Rules steer={steer} state={state} onChange={onChange} />
 
-        {state.banned.length + steer.blocked_subtopics.length > 0 && (
+        {steer.blocked_subtopics.length > 0 && (
           <>
-            <h3 className={`${label} mt-7`}>Banned</h3>
+            <h3 className={`${label} mt-7`}>Blocked kinds</h3>
             <ul className="mt-2 flex flex-wrap gap-2">
-              {state.banned.map((b) => (
-                <li key={b.root_id}>
-                  <button aria-label={`Allow ${b.category} again`} onClick={() => onChange({ blocked: steer.blocked.filter((x) => x !== b.root_id) })}
-                    className="rounded-full border border-ember/50 px-3 py-2 text-sm">{b.category} <span aria-hidden className="ml-1 text-mist">Allow</span></button>
-                </li>
-              ))}
               {steer.blocked_subtopics.map((t) => (
                 <li key={t}>
                   <button aria-label={`Allow ${t} again`} onClick={() => onChange({ blocked_subtopics: steer.blocked_subtopics.filter((x) => x !== t) })}
