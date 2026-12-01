@@ -16,6 +16,8 @@ from .base import Ranked
 # like would count as 100% of what the viewer did and take the profile over.
 PRIOR_SECONDS = 30.0
 PRIOR_ACTIONS = 2.0
+# Harder things to do say more about what someone wants (Detoks; Baseline gives actions no weight at all).
+ACTION_WEIGHTS = {"liked": 1.0, "commented": 1.5, "shared": 2.0}
 
 
 def session_preference(user: UserProfile, session: Session, root_ids: list[int],
@@ -37,7 +39,9 @@ def session_preference(user: UserProfile, session: Session, root_ids: list[int],
         if not e.skipped:
             secs[e.root_id] += e.watch_seconds
     total_secs = sum(secs.values()) + PRIOR_SECONDS
-    active = Counter(e.root_id for e in events if e.active)
+    active: Counter[int] = Counter()
+    for e in events:
+        active[e.root_id] += sum(w for action, w in ACTION_WEIGHTS.items() if getattr(e, action))
     total_active = sum(active.values()) + PRIOR_ACTIONS
     learned = session.taste.learned_for(session.ranker)
     mix = session.taste.mix

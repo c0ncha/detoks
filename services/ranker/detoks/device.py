@@ -38,6 +38,7 @@ class EventIn(BaseModel):
 class SteerIn(BaseModel):
     """How the viewer steers their feed. Rankers with steerable=False (Baseline) ignore all of it."""
     less: dict[int, int] = Field(default_factory=dict, max_length=100)  # root_id -> times "Show less" was pressed
+    blocked_subtopics: list[Annotated[str, Field(max_length=MAX_WORDS)]] = Field(default_factory=list, max_length=100)
     blocked: list[int] = Field(default_factory=list, max_length=100)
     # Topic shares the viewer set by hand. They replace the persona's affinity and everything learned before the
     # edit; events from index mix_since of this feed onward still teach.
@@ -52,7 +53,7 @@ class SteerIn(BaseModel):
 class FeedbackIn(BaseModel):
     """The button the viewer just pressed, already applied to `steer`; used only to word the confirmation."""
     pid: int
-    kind: Literal["less", "undo_less", "none", "undo_none"]
+    kind: Literal["less", "undo_less", "none", "undo_none", "none_sub", "undo_none_sub"]
 
 
 class DeviceIn(BaseModel):
@@ -64,6 +65,7 @@ class DeviceIn(BaseModel):
     events: list[EventIn] = Field(default_factory=list, max_length=MAX_EVENTS)   # this feed, oldest first
     shown: list[int] = Field(default_factory=list, max_length=MAX_PIDS)          # this feed: clips to keep, in order
     last_break_minutes: float = 0.0
+    sets_done: int = Field(default=0, ge=0, le=1000)
     daily_cap_minutes: float | None = None
     feed_size: int | None = None
     steer: SteerIn = Field(default_factory=SteerIn)
@@ -78,7 +80,7 @@ def _event(e: EventIn, catalog: Catalog) -> WatchEvent:
 def build_session(body: DeviceIn, user: UserProfile, ranker: Ranker) -> Session:
     catalog, taste = ranker.catalog, Taste()
     s = Session(user, ranker.name, SessionSettings(body.daily_cap_minutes, body.feed_size), taste=taste,
-                last_break_at_minutes=body.last_break_minutes)
+                last_break_at_minutes=body.last_break_minutes, sets_done=body.sets_done)
 
     mix = body.steer.mix if ranker.steerable else None
     if ranker.steerable:
@@ -86,6 +88,8 @@ def build_session(body: DeviceIn, user: UserProfile, ranker: Ranker) -> Session:
         taste.blocked.update(body.steer.blocked)
         taste.variety, taste.learn_from = body.steer.variety, body.steer.learn_from
         taste.hidden = set().union(*(matching(words, catalog) for words in body.steer.rules))
+        subs = set(body.steer.blocked_subtopics)
+        taste.hidden |= {v.pid for v in catalog.videos if v.subtopic and v.subtopic in subs}
     total = sum(max(0.0, w) for w in mix.values()) if mix else 0.0
     if total > 0:
         taste.mix = {c: max(0.0, w) / total for c, w in mix.items()}
@@ -108,5 +112,6 @@ def build_session(body: DeviceIn, user: UserProfile, ranker: Ranker) -> Session:
         elif i < s.taught_from:
             s.taught_from -= 1  # a vanished clip shifts where teaching resumes
     if body.feedback and ranker.steerable and body.feedback.pid in catalog:
-        s.last_change = FEEDBACK_NOTES[body.feedback.kind].format(cat=catalog.get(body.feedback.pid).category)
+        v = catalog.get(body.feedback.pid)
+        s.last_change = FEEDBACK_NOTES[body.feedback.kind].format(cat=v.category, sub=v.subtopic or v.category)
     return s

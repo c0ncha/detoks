@@ -19,7 +19,7 @@ PER_CATEGORY = 4
 
 def main(out: Path) -> None:
     data, clips = out / "data", out / "clips"
-    if (data / "catalog.json").exists() and any(clips.glob("*.mp4")):
+    if (data / "clip_labels.json").exists() and any(clips.glob("*.mp4")):
         return  # already built
     shutil.rmtree(out, ignore_errors=True)
     data.mkdir(parents=True)
@@ -31,7 +31,7 @@ def main(out: Path) -> None:
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart", str(base)], check=True)
 
     rng = np.random.default_rng(0)
-    videos, embs, harm = [], [], {}
+    videos, embs, harm, labels = [], [], {}, {}
     pid = 1
     for root_id, name in CATEGORIES.items():
         center = rng.normal(size=32)
@@ -41,6 +41,9 @@ def main(out: Path) -> None:
                 "title_en": f"{name} clip {i + 1}", "has_clip": True,
                 "stats": {"mean_watch_ratio": 0.6, "cvm_like_rate": 0.02, "forward_rate": 0.002 * (i + 1)},
             })
+            labels[str(pid)] = {"caption": f"{name} clip {i + 1}", "subtopic": f"{name.split(' ')[0]} {'basics' if i < 2 else 'tricks'}",
+                                "keywords": [], "harm": {"body_image": 0.9 if (root_id == 8 and i == 0) else 0.0},
+                                "do_together": 0.0, "confidence": "high"}
             harm[str(pid)] = {"body_image": 0.9 if (root_id == 8 and i == 0) else 0.0}
             e = center + 0.3 * rng.normal(size=32)
             embs.append(e / np.linalg.norm(e))
@@ -50,6 +53,7 @@ def main(out: Path) -> None:
 
     (data / "catalog.json").write_text(json.dumps(videos, indent=1))
     (data / "harm_labels.json").write_text(json.dumps(harm))
+    (data / "clip_labels.json").write_text(json.dumps(labels))
     np.save(data / "embeddings.npy", np.array(embs, dtype=np.float32))
 
 

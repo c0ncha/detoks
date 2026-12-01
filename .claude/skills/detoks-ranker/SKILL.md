@@ -21,6 +21,8 @@ The `detoks` package (`services/ranker/detoks/`) is shared by the API, the class
 | `rankers/baseline.py`, `rankers/detoks.py` | The two rankers |
 | `feed.py` | `plan` (policy → candidates → rank; changes nothing; returns a `Decision`), `next_batch` (plan + mark served; the sim uses it) and `record` (event → session + `ranker.learn`) |
 | `rules.py` | Word rules: what text a rule matches (`matching`) |
+| `sets.py` | `set_summary`: what the viewer is told after each set |
+| `worth.py` | What one action is worth, measured by running the ranker. Never write these numbers into the app by hand |
 | `metrics.py` | `session_summary`, `entropy` (recap + sim) |
 | `api.py` | FastAPI app factory `create_app(catalog, users, clip_dir, clip_url)` |
 | `clips.py` | Where clips play from: local route (default), CDN prefix, or signed R2 links (`DETOKS_CLIPS=r2`) |

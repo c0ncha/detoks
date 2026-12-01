@@ -59,6 +59,7 @@ class Session:
     served: list[int] = field(default_factory=list)  # pids in the order they were sent to the client
     breaks_shown: int = 0
     last_change: str = ""  # plain note of the latest change to what the ranker believes, for the live strip
+    sets_done: int = 0  # sets the viewer finished and chose to go on from
     last_break_at_minutes: float = 0.0
     past_seconds: Counter[int] = field(default_factory=Counter)  # root_id -> seconds watched in earlier feeds
     taught_from: int = 0  # events before this index are already baked into a mix the viewer set (device.py)

@@ -60,6 +60,7 @@ class FeedStatus:
     served: int = 0
     feed_size: int | None = None
     cap_minutes: float | None = None
+    set_number: int = 1
 
 
 class FeedPolicy(ABC):
@@ -76,9 +77,10 @@ class EndlessFeed(FeedPolicy):
 
 @dataclass
 class FiniteDailyFeed(FeedPolicy):
-    """Detoks: a finite set of videos, an optional user-set time cap, and periodic break cards.
+    """Detoks: videos come in sets, with an optional user-set time cap and periodic break cards.
 
-    POC simplification: one session stands in for one day.
+    A set ends the feed until the viewer asks for the next one (Session.sets_done). The simulation never asks, so
+    there one set stands in for one day.
     """
     default_feed_size: int = 20
     break_every_minutes: float = 10.0
@@ -87,11 +89,12 @@ class FiniteDailyFeed(FeedPolicy):
         size = session.settings.feed_size or self.default_feed_size
         cap = session.settings.daily_cap_minutes
         mins = session.minutes_watched
-        base = dict(minutes_watched=mins, served=len(session.served), feed_size=size, cap_minutes=cap)
+        base = dict(minutes_watched=mins, served=len(session.served), feed_size=size, cap_minutes=cap,
+                    set_number=session.sets_done + 1)
         if cap is not None and mins >= cap:
             return FeedStatus("ended", "time_cap", f"You hit your {cap:g}-minute limit for today.", **base)
-        if len(session.served) >= size:
-            return FeedStatus("ended", "feed_complete", f"That's today's {size}. See you tomorrow.", **base)
+        if len(session.served) >= size * (session.sets_done + 1):
+            return FeedStatus("ended", "feed_complete", f"That's {size} clips.", **base)
         if mins - session.last_break_at_minutes >= self.break_every_minutes:
             return FeedStatus("break", "break_interval",
                               f"You've been watching for {mins:.0f} minutes. Stretch, text a friend, or keep going.",
@@ -136,6 +139,10 @@ class Ranker(ABC):
     def learn(self, learned: Counter[int], event: WatchEvent, taste: Taste) -> None:
         """Update this ranker's persistent per-viewer topic weights (Taste.learned) from one watch event.
         Learn from the ranker's own objective. Default: learn nothing."""
+
+    def fit(self, user: UserProfile, session: Session, videos: list[Video]) -> float | None:
+        """How well these clips match the viewer on average, 0 to 1, or None if the ranker has no such notion."""
+        return None
 
     def explain(self, ctx: RankContext, r: Ranked) -> str:
         """One sentence telling the viewer why this video was picked. Override per ranker."""

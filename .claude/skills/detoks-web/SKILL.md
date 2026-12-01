@@ -21,6 +21,9 @@ Next.js **16** (App Router, Tailwind 4, React 19). It differs from older Next ve
 | `lib/personalities.ts` + `components/Landing.tsx` + `Face.tsx` | First screen: "Choose your algorithm". One link per personality, straight to the feed, with a clip from that feed behind it. Portraits are our own drawings |
 | `components/AlgorithmEditor.tsx` | "Your algorithm" (Detoks only): bubbles, sliders, rules, bans, Up next. A sheet on phones, beside the phone at `lg`. `Feed.onEdit` saves at once and delays only the request, so a reload never loses an edit |
 | `components/Bubbles.tsx` + `lib/bubbles.ts` | The topic bubbles (SVG) and their physics (pure functions). Area = share, outline = wanted, fill = watched. Every bubble carries its name: 13 colors can't be told apart, so color only marks what the viewer turned up |
+| `components/SetCard.tsx` | Between sets: an honest summary, one skippable question at a time, break or next set. Copy must follow the measured numbers, whichever way they go |
+| `components/SignalsCard.tsx` | Homepage: what each action is worth, from `GET /signals`. Never hard-code these numbers |
+| `components/CommentSheet.tsx` | Private comments, stored on the device; only the fact of commenting is sent |
 | `components/HorizonProgress.tsx` | "Today's N" progress (finite feeds only) |
 | `components/icons/` | Our own line icons — don't import another app's icons |
 | `app/*/page.tsx` | Server wrapper in `<Suspense>` around a client component that reads `useSearchParams` (required with `cacheComponents`) |

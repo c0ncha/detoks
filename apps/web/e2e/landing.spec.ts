@@ -37,3 +37,25 @@ test.describe("on a laptop", () => {
     await expect(page).toHaveURL(/\/compare/);
   });
 });
+
+test("the typical feed stands apart, marked as what TikTok and Instagram do", async ({ page }) => {
+  await page.goto("/");
+  const group = page.getByRole("group", { name: "What you're used to" });
+  await expect(group.getByRole("link")).toHaveCount(1);
+  await expect(group.getByRole("img", { name: "TikTok" })).toBeVisible();
+  await expect(group.getByRole("img", { name: "Instagram" })).toBeVisible();
+  await expect(page.getByText(/not affiliated/i)).toBeVisible();
+});
+
+test("the homepage says what each action is worth, and how your settings change it", async ({ page }) => {
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "What your taps are worth" });
+  const worth = async (what: string) => Number((await card.getByLabel(new RegExp(`^${what} on Detoks:`)).getAttribute("aria-label"))!.match(/([\d.]+) points/)![1]);
+  await expect(card.getByLabel(/^Send on Detoks:/)).toBeVisible();
+  expect(await worth("Send")).toBeGreaterThan(await worth("Comment"));
+  expect(await worth("Comment")).toBeGreaterThan(await worth("Like"));
+  const before = await worth("Watch it all");
+  await card.getByRole("button", { name: "What I watch" }).click();
+  expect(await worth("Watch it all")).toBeGreaterThan(before);
+  await expect(card.getByLabel("Like on a typical feed: 0 points")).toBeVisible();
+});

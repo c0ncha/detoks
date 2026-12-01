@@ -13,6 +13,11 @@ export const Send = ({ className, filled }: P) => (
     <path d="M4 12 20 4l-5 16-3.5-6.5z" /><path d="m11.5 13.5 3-3" />
   </svg>
 );
+export const Comment = ({ className, filled }: P) => (
+  <svg {...base} className={className} fill={filled ? "currentColor" : "none"}>
+    <path d="M4.500 11.500c0-4 3.400-7 7.500-7s7.500 3 7.500 7-3.400 7-7.500 7c-1 0-2-.2-2.900-.5L5 19.500l1-3.300a6.700 6.700 0 0 1-1.500-4.700z" />
+  </svg>
+);
 export const Info = ({ className }: P) => (
   <svg {...base} className={className}>
     <circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r=".6" fill="currentColor" />

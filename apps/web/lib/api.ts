@@ -25,6 +25,7 @@ export interface FeedItem {
   title: string;
   root_id: number;
   category: string;
+  subtopic: string; // from the clip labels; "" if there are none
   duration: number;
   score: number;
   reasons: Record<string, number>;
@@ -41,6 +42,7 @@ export interface FeedStatus {
   served: number;
   feed_size: number | null;
   cap_minutes: number | null;
+  set_number: number;
 }
 
 export interface Recap {
@@ -57,9 +59,28 @@ export interface Recap {
   flagged_served: number;
   flagged_rate: number;
   minutes_by_category: Record<string, number>;
+  set: SetSummary | null; // the set just finished; null on endless feeds
 }
 
-export type FeedbackKind = "less" | "undo_less" | "none" | "undo_none";
+interface TopicRef { root_id: number; category: string }
+export interface SetSummary {
+  number: number;
+  clips: number;
+  seconds: number;
+  catalog: number;
+  seconds_by_topic: (TopicRef & { seconds: number })[];
+  fit: number | null;       // how well this set matched, 0 to 1 ...
+  next_fit: number | null;  // ... and the next one, by the same score at the same moment
+  top: TopicRef | null;
+  try_topic: TopicRef | null;
+  quiz: { answer: number; options: { pid: number; title: string }[] } | null;
+}
+
+/** Points of the feed one action is worth to its topic, per "learn from" setting (GET /signals). */
+export type Worth = { learn_from: number; watched: number; liked: number; commented: number; shared: number };
+export type Signals = Record<RankerName, Worth[]>;
+
+export type FeedbackKind = "less" | "undo_less" | "none" | "undo_none" | "none_sub" | "undo_none_sub";
 
 export interface RankerState {
   ranker: string;
@@ -102,6 +123,7 @@ export interface Decision {
 export interface Steer {
   less: Record<number, number>;        // root_id -> times "Show less" was pressed
   blocked: number[];
+  blocked_subtopics: string[];
   mix: Record<number, number> | null;  // topic shares set by hand
   mix_since: number;                   // events of this feed already reflected in `mix`
   past_since: number;                  // the same for earlier feeds' events
@@ -120,6 +142,7 @@ export interface DeviceBody {
   events: WatchEventIn[];  // this feed
   shown: number[];         // this feed: the clips to keep. Anything left out can be picked again
   last_break_minutes: number;
+  sets_done: number;       // sets finished and gone on from
   daily_cap_minutes?: number;
   feed_size?: number;
   steer: Steer;
@@ -156,5 +179,6 @@ export const api = {
   personas: () => call<Persona[]>("/personas"),
   feed: (body: DeviceBody) => call<FeedAnswer>("/feed", { method: "POST", body: JSON.stringify(body) }),
   ruleMatches: (words: string) => call<{ words: string; hides: number }>(`/rules/matches?words=${encodeURIComponent(words)}`),
+  signals: () => call<Signals>("/signals"),
   recap: (body: DeviceBody) => call<Recap>("/recap", { method: "POST", body: JSON.stringify(body) }),
 };

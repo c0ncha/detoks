@@ -20,6 +20,8 @@ from .device import DeviceIn, build_session
 from .feed import Decision, plan
 from .harm import HARM_LABELS
 from .metrics import session_summary
+from .sets import set_summary
+from .worth import worth
 from .rules import MAX_WORDS, matching
 from .rankers import FeedStatus, Ranked, make_rankers
 from .session import Session
@@ -36,6 +38,7 @@ class StatusOut(BaseModel):
     served: int
     feed_size: int | None
     cap_minutes: float | None
+    set_number: int
 
 
 class ItemOut(BaseModel):
@@ -44,6 +47,7 @@ class ItemOut(BaseModel):
     title: str
     root_id: int
     category: str
+    subtopic: str
     duration: float
     score: float
     reasons: dict[str, float]
@@ -180,7 +184,7 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
     def item(r: Ranked, request: Request) -> ItemOut:
         v = r.video
         url = clip_url(v.pid) if clip_url else str(request.url_for("clip", pid=v.pid))
-        return ItemOut(pid=v.pid, clip_url=url, title=v.caption, root_id=v.root_id, category=v.category,
+        return ItemOut(pid=v.pid, clip_url=url, title=v.caption, root_id=v.root_id, category=v.category, subtopic=v.subtopic,
                        duration=v.duration, score=round(r.score, 4), reasons=r.reasons, why=r.why, harm=v.harm, flagged=v.flagged)
 
     @app.get("/health")
@@ -209,9 +213,17 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
         batch = plan(rankers[s.ranker], s, body.n)
         fb, message = body.feedback, ""
         if fb and rankers[s.ranker].steerable and fb.pid in catalog:
-            message = FEEDBACK_MESSAGES[fb.kind].format(cat=catalog.get(fb.pid).category)
+            v = catalog.get(fb.pid)
+            message = FEEDBACK_MESSAGES[fb.kind].format(cat=v.category, sub=v.subtopic or v.category)
         return FeedOut(items=[item(r, request) for r in batch.items], status=_status(batch.status),
                        decision=_decision(batch.decision) if batch.decision else None, state=state(s, body.steer.rules if rankers[s.ranker].steerable else []), message=message)
+
+    worths = {r.name: worth(r) for r in rankers.values()} if catalog.videos else {}
+
+    @app.get("/signals")
+    def signals() -> dict:
+        """How far one watch, like, comment or send moves a topic, per ranker and "learn from" setting. Measured."""
+        return worths
 
     @app.get("/rules/matches")
     def rule_matches(words: str) -> dict:
@@ -221,7 +233,8 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
     @app.post("/recap")
     def recap(body: DeviceIn) -> dict:
         s = session_for(body)
-        return {"ranker": s.ranker, "user": s.user.display_name, **session_summary(s, catalog)}
+        return {"ranker": s.ranker, "user": s.user.display_name, **session_summary(s, catalog),
+                "set": set_summary(rankers[s.ranker], s)}
 
     @app.get("/clips/{pid}.mp4", name="clip")
     def clip(pid: int) -> FileResponse:

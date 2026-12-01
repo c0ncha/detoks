@@ -9,6 +9,7 @@ interface Props {
   state: RankerState;
   steer: Steer;
   upNext: FeedItem[];
+  seen: { seen: number; total: number };
   beside: boolean; // a panel beside the phone on wide screens; otherwise always a sheet over it
   /** Apply a change. `mix` replaces what the algorithm had worked out; the promise resolves when the feed has changed. */
   onChange: (change: Partial<Steer>) => Promise<unknown>;
@@ -21,7 +22,7 @@ const label = "font-mono text-[10px] uppercase tracking-[0.12em] text-mist";
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 /** "Your algorithm": the viewer's controls over what Detoks shows them. Every change re-picks the feed at once. */
-export default function AlgorithmEditor({ state, steer, upNext, beside, onChange, onReset, onClose }: Props) {
+export default function AlgorithmEditor({ state, steer, upNext, seen, beside, onChange, onReset, onClose }: Props) {
   const [draft, setDraft] = useState<Record<number, number> | null>(null); // a mix being edited, not yet confirmed
   const [selected, setSelected] = useState<number | null>(null);
   const edits = useRef(0);
@@ -104,9 +105,9 @@ export default function AlgorithmEditor({ state, steer, upNext, beside, onChange
 
         <Rules steer={steer} state={state} onChange={onChange} />
 
-        {state.banned.length > 0 && (
+        {state.banned.length + steer.blocked_subtopics.length > 0 && (
           <>
-            <h3 className={`${label} mt-7`}>Banned topics</h3>
+            <h3 className={`${label} mt-7`}>Banned</h3>
             <ul className="mt-2 flex flex-wrap gap-2">
               {state.banned.map((b) => (
                 <li key={b.root_id}>
@@ -114,10 +115,18 @@ export default function AlgorithmEditor({ state, steer, upNext, beside, onChange
                     className="rounded-full border border-ember/50 px-3 py-2 text-sm">{b.category} <span aria-hidden className="ml-1 text-mist">Allow</span></button>
                 </li>
               ))}
+              {steer.blocked_subtopics.map((t) => (
+                <li key={t}>
+                  <button aria-label={`Allow ${t} again`} onClick={() => onChange({ blocked_subtopics: steer.blocked_subtopics.filter((x) => x !== t) })}
+                    className="rounded-full border border-ember/50 px-3 py-2 text-sm">{t} <span aria-hidden className="ml-1 text-mist">Allow</span></button>
+                </li>
+              ))}
             </ul>
           </>
         )}
-        <p className="mt-8 text-xs leading-relaxed text-mist">This profile lives on this device and nowhere else. Reset erases it.</p>
+        <h3 className={`${label} mt-7`}>History</h3>
+        <p className="mt-1.5 text-sm">You&rsquo;ve seen {seen.seen} of {seen.total} clips. None repeats until you&rsquo;ve seen them all.</p>
+        <p className="mt-8 text-xs leading-relaxed text-mist">Your profile, history and comments live on this device and nowhere else. Reset erases them.</p>
       </div>
     </div>
   );
