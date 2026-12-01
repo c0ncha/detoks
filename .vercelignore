@@ -1,0 +1,24 @@
+# Deploys upload only what the two services need. Never data, secrets or other people's clips.
+# (When this file exists the CLI uses it instead of .gitignore, so secrets must be listed here too.)
+/*
+!/apps
+!/services
+!/vercel.json
+apps/web/e2e
+apps/web/playwright.config.ts
+apps/web/test-results
+apps/web/playwright-report
+apps/web/.next*
+services/classify
+services/ranker/tests
+services/ranker/detoks.egg-info
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.env
+**/.env.*
+**/*.mp4
+**/*.npy
+**/*.parquet
+**/.DS_Store
+**/tsconfig.tsbuildinfo

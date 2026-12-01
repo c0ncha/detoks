@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
   // E2E tests run their own dev server next to yours; a separate build dir keeps them from colliding.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   allowedDevOrigins: lanAddresses,
+  // On Vercel the API is on the same site under /api (vercel.json). Elsewhere lib/api.ts finds it on port 8000.
+  env: process.env.VERCEL ? { NEXT_PUBLIC_RANKER_URL: "/api" } : {},
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
