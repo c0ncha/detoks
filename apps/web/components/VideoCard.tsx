@@ -207,6 +207,9 @@ function WhySheet({ item, onClose }: { item: FeedItem; onClose: () => void }) {
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-mist/40" />
         <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-mist">Why this video</div>
         <p className="mt-1 font-serif text-2xl leading-snug">{item.why}</p>
+        {item.limit_note && (
+          <p aria-label="Harm limit" className="mt-3 border-l-2 border-ochre pl-3 text-sm leading-snug text-paper/85">{item.limit_note}</p>
+        )}
 
         <div className="mt-6 flex justify-between border-b border-paper/15 pb-1 font-mono text-[10px] uppercase tracking-[0.12em] text-mist">
           <span>← lowers it</span><span>How the score adds up</span><span>raises it →</span>

@@ -34,3 +34,5 @@ Labels live in `detoks/harm.py` (`HARM_LABELS`, `FLAG_THRESHOLD`) — add a labe
 ## Clip labels
 
 `clip_labels.json` (optional, beside `catalog.json`, gitignored): pid → caption, subtopic, keywords, harm scores, `do_together`, confidence. Made once by an LLM reading each clip's Chinese title, tags and transcript; no visuals, no second rater. `Catalog.load` prefers them over the keyword placeholder. Call them "unaudited LLM labels from text". They describe the dataset, so never commit them.
+
+The `demeaning` score (added 2026-12-02) was made differently: the other labels' text, read once, plus two frames of every clip, looked at once, because the clips that mock a group often have no usable text (empty or junk transcripts). Still one rater, still unaudited. Two lessons from that pass: text alone misses on-screen content, and **a clip's metadata can describe a different video** (pid 130066 is titled and tagged as a bodybuilding contest but shows an unrelated prank). `make subset-pull` overwrites the local copy with the bucket's, so push label edits (see PLAN.md, Harm limits) before pulling again.

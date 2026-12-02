@@ -30,6 +30,7 @@ export interface FeedItem {
   score: number;
   reasons: Record<string, number>;
   why: string; // one plain-language sentence for "Why this"
+  limit_note: string; // Detoks harm limits: why a flagged clip is rare, or that one was held back here; "" if neither
   harm: Record<string, number>;
   flagged: boolean;
 }
