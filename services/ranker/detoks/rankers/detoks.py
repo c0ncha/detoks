@@ -4,7 +4,8 @@ The ranking is a pipeline with three extension points. Each maps to a harm in do
 
   1. FILTERS   drop a video entirely               (parent controls -> harmful content exposure)
   2. TERMS     weighted score terms, summed         (harm penalty, passive-watch fatigue, social signals)
-  3. RERANK    reorder the scored list              (MMR diversity + topic cap -> echo chambers)
+  3. RERANK    reorder the scored list              (MMR diversity + topic cap -> echo chambers;
+                                                    harm limits -> harmful content exposure)
   plus the FEED POLICY (finite feed, time cap, break cards -> addictive reward loops)
 
 To add a feature, write a function and append it to the matching list in __init__.
@@ -18,12 +19,12 @@ from typing import Callable
 import numpy as np
 
 from ..catalog import Catalog, Video
-from ..harm import FLAG_THRESHOLD
+from ..harm import FLAG_THRESHOLD, HARM_LABELS
 from ..session import Session, WatchEvent
 from ..taste import Taste
 from ..users import UserProfile
 from .base import FiniteDailyFeed, RankContext, Ranked, Ranker, Term
-from .signals import mmr_rerank, session_preference
+from .signals import Limit, mmr_rerank, session_preference
 
 Filter = Callable[[UserProfile, Video], bool]  # True = keep
 
@@ -71,6 +72,10 @@ class DetoksRanker(Ranker):
     CAP_WINDOW = 5            # ... raised for a topic the viewer set to a larger share (topic_cap)
     RECENT_WINDOW = 9         # shown clips the rerank looks back at
     CALIBRATION = 0.5         # how strongly the feed follows the believed topic mix (target_mix)
+    # Harm limits ("a few, never a flood"): flagged clips are limited, not banned, however much they're watched.
+    HARM_WINDOW = 10          # in any this many clips in a row ...
+    HARM_CAP_PER_LABEL = 1    # ... at most this many flagged for any one label ...
+    HARM_CAP_TOTAL = 2        # ... and at most this many flagged at all
     # Preference knobs: shares/comments/likes reinforce a topic; passive watch time does not ...
     WATCH_WEIGHT = 0.0
     ACTIVE_WEIGHT = 1.0
@@ -89,6 +94,10 @@ class DetoksRanker(Ranker):
             Term("harm_penalty", 1.5, harm_penalty),
             Term("passive_fatigue", 0.5, passive_fatigue),
         ]
+        self.limits: list[Limit] = [
+            Limit(label, lambda v, label=label: v.harm.get(label, 0.0) >= FLAG_THRESHOLD,
+                  self.HARM_CAP_PER_LABEL, self.HARM_WINDOW) for label in HARM_LABELS
+        ] + [Limit("any", lambda v: v.flagged, self.HARM_CAP_TOTAL, self.HARM_WINDOW)]
         q = np.array([social_quality_score(v) for v in catalog.videos])
         pct = q.argsort().argsort() / max(len(q) - 1, 1)
         self._quality_pct = {v.pid: float(p) for v, p in zip(catalog.videos, pct)}
@@ -108,12 +117,33 @@ class DetoksRanker(Ranker):
         ctx = RankContext(user, session, self.catalog, pref, {"quality_pct": self._quality_pct})
         scored = sorted((self.score_terms(self.terms, ctx, v) for v in candidates), key=lambda r: -r.score)
         ranked = mmr_rerank(scored, self.catalog, lam=self.MMR_LAMBDA,
-                            recent_pids=session.served[-self.RECENT_WINDOW:],
+                            recent_pids=session.served[-max(self.RECENT_WINDOW, self.HARM_WINDOW - 1):],
                             cap=lambda c: self.topic_cap(session, c), window=self.CAP_WINDOW,
-                            target=self.target_mix(session, pref, candidates), target_weight=self.CALIBRATION)
+                            target=self.target_mix(session, pref, candidates), target_weight=self.CALIBRATION,
+                            limits=self.limits)
         for r in ranked:
             r.why = self.explain(ctx, r)
+            r.limit_note = self.limit_note(r)
         return ranked
+
+    def limit_note(self, r: Ranked) -> str:
+        """Plain words for the harm limits, shown under "Why this": a flagged clip says it's kept rare, and a clip
+        picked because a flagged one was held back says so. Labels are unaudited LLM labels from the clip's text."""
+        notes = []
+        held = [k.removeprefix("rerank.held.") for k in r.reasons if k.startswith("rerank.held.")]
+        if held:
+            label = next((h for h in held if h != "any"), None)
+            if label:
+                notes.append(f"Held back: a clip labeled {_label(label)} ranked higher, but you've had "
+                             f"{self.HARM_CAP_PER_LABEL} of those in your last {self.HARM_WINDOW}.")
+            else:
+                notes.append(f"Held back: a clip with a sensitive label ranked higher, but you've had "
+                             f"{self.HARM_CAP_TOTAL} of those in your last {self.HARM_WINDOW}.")
+        labels = [_label(k) for k, s in r.video.harm.items() if s >= FLAG_THRESHOLD]
+        if labels:
+            notes.append(f"Labeled {' and '.join(labels)}. Detoks keeps these to {self.HARM_CAP_PER_LABEL} in "
+                         f"{self.HARM_WINDOW} clips, however much you watch them.")
+        return " ".join(notes)
 
     def fit(self, user: UserProfile, session: Session, videos: list[Video]) -> float | None:
         """Match and quality only: what the viewer gets, without the penalties that depend on the last few swipes."""
@@ -163,3 +193,7 @@ class DetoksRanker(Ranker):
         if ctx.pref.get(r.video.root_id, 0.0) >= self.INTEREST_THRESHOLD:
             return f"{cat} is one of your interests."
         return f"Something different to widen your mix: {cat}."
+
+
+def _label(name: str) -> str:
+    return name.replace("_", " ")

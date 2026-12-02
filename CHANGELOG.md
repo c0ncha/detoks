@@ -5,6 +5,8 @@ Notable changes for teammates, newest first. Add a line under **Unreleased** wit
 ## Unreleased
 
 ### Added
+- **Harm limits ("a few, never a flood")**: Detoks shows at most 1 clip flagged for any one harm label, and 2 flagged at all, in any 10 clips in a row, however much the viewer watches or likes them. Flagged clips are limited, not banned; the typical feed has no limit. `Limit` in `mmr_rerank`; `HARM_WINDOW`, `HARM_CAP_PER_LABEL`, `HARM_CAP_TOTAL` on `DetoksRanker`. Each item carries a `limit_note` for Why this.
+- Harm label `demeaning`: content that mocks or stereotypes a group of people. None of the five earlier labels caught it.
 - **Learn from: What I set.** The bubbles alone decide the mix; likes, comments and watching move nothing. The setting is now four buttons, here and on the homepage.
 - Deployed at https://detoks.vercel.app: both services in one Vercel project (`vercel.json`), the API under `/api` (`detoks/serve.py`). Deploy with `vercel deploy --prod` from `main`.
 - After every 20 clips Detoks stops on a set card: time and topics, how well the set matched and how the next compares, three skippable questions (how you feel, which clip you just watched, whether to try another topic), then Take a break or Next 20. The typical feed stays endless.

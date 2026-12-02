@@ -9,6 +9,7 @@ HARM_LABELS: dict[str, str] = {
     "violence": "Fighting, weapons, threats or graphic harm",
     "gambling": "Betting, lotteries, get-rich-quick or speculative finance",
     "sexualized": "Sexualized framing of people, especially appearance-focused content",
+    "demeaning": "Mocks or stereotypes a group of people (race, ethnicity, nationality, gender, disability, ...)",
 }
 
 # A video whose max label score is at or above this counts as "flagged" (metrics, filtering).
