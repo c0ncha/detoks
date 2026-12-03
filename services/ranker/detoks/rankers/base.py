@@ -49,6 +49,7 @@ class Ranked:
     score: float
     reasons: dict[str, float] = field(default_factory=dict)
     why: str = ""  # one plain-language sentence for the viewer ("Why this"); set by Ranker.explain
+    limit_note: str = ""  # Detoks harm limits: why a flagged clip is rare, or that one was held back here
 
 
 @dataclass

@@ -7,11 +7,12 @@ A summary of our CT3 deliverables: the presentation, Argument Maps 1 and 2, and 
 1. **Information echo chambers**: closed loops that keep users inside one set of viewpoints by reinforcing what they already believe and filtering out disagreement.
 2. **Lack of real-world connection**: passive scrolling replaces in-person connection, leaving users more isolated despite heavy platform use.
 3. **Addictive variable reward loops**: unpredictable rewards built to maximize continuous scrolling and session length at the expense of user agency.
+4. **Harmful content that repetition normalizes** (added for the final demo, 2026-12-02): one clip that mocks a group of people, or sells an appearance ideal, does little; a feed made mostly of them teaches that it's normal. A watch-time ranker gives you more of whatever held you, so a viewer who lingers on such clips gets a flood of them. This includes content that demeans groups of people by race, ethnicity, nationality, gender or disability, which our earlier harm labels missed.
 
 ## Alignment strategy
 
 1. **Real-time content classification layer**: every uploaded video is classified for potential harms (e.g., negative body image, dangerous activities).
-2. **User-centric safety caps**: a changed recommender that limits how much potentially harmful content users see, with daily time limits and more video diversity.
+2. **User-centric safety caps**: a changed recommender that limits how much potentially harmful content users see, with daily time limits and more video diversity. In the demo: harm limits, at most 1 flagged clip per label in any 10 (limited, not banned, so it isn't censorship of a topic, and a viewer's interest can't turn into a flood).
 3. **Social features**: collaborative content creation, plus scheduling with family and friends.
 
 ## Scenarios

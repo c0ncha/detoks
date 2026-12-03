@@ -52,6 +52,7 @@ class ItemOut(BaseModel):
     score: float
     reasons: dict[str, float]
     why: str
+    limit_note: str = ""  # Detoks harm limits, shown under "Why this"
     harm: dict[str, float]
     flagged: bool
 
@@ -185,7 +186,8 @@ def create_app(catalog: Catalog | None = None, users: dict[str, UserProfile] | N
         v = r.video
         url = clip_url(v.pid) if clip_url else str(request.url_for("clip", pid=v.pid))
         return ItemOut(pid=v.pid, clip_url=url, title=v.caption, root_id=v.root_id, category=v.category, subtopic=v.subtopic,
-                       duration=v.duration, score=round(r.score, 4), reasons=r.reasons, why=r.why, harm=v.harm, flagged=v.flagged)
+                       duration=v.duration, score=round(r.score, 4), reasons=r.reasons, why=r.why,
+                       limit_note=r.limit_note, harm=v.harm, flagged=v.flagged)
 
     @app.get("/health")
     def health() -> dict:

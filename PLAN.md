@@ -107,6 +107,7 @@ The goal: anyone can open the app, choose or design an algorithm, and see their 
 - [x] **Skips stay neutral** (Nathan, 2026-11-30): skipping a clip does not count against its topic, on either feed.
 - [x] **The typical feed explores** (2026-11-30): one clip in five tests a topic it has shown least. Without it the longest-clip topic filled a new viewer's whole feed whatever they did, which isn't a fair stand-in for a real app.
 - [x] **Damp a single action** (2026-11-30): this session's watching and likes are weighed against a small prior (`PRIOR_SECONDS`, `PRIOR_ACTIONS`), for both rankers. Before, one clip counted as 100% of the session, which made Baseline collapse onto a topic after one view and would have made the bubbles lurch. Simulation numbers from before this change are not comparable.
+- [x] **Harm limits: a few, never a flood** (Nathan, 2026-12-02). Detoks shows at most 1 clip flagged for any one harm label, and 2 flagged in total, in any 10 clips in a row, however much the viewer watches or likes them; the typical feed has no limit. Flagged clips are limited rather than banned: banning would be censorship of whole subjects and the labels are unaudited, while a cap still stops interest from turning into a flood (docs/background.md, harm 4). The limit is stricter than the topic cap and than the viewer's own mix, and the Why this sheet says when it acted. A new label, `demeaning` (mocks or stereotypes a group), covers clips none of the five earlier labels caught; its scores come from reading every clip's text and looking at two frames of each, since the clearest case has no usable text. Considered: a heavier score penalty only, which lowers a clip's rank but can't bound how many get through when a viewer's taste pulls them up.
 - [x] **Everything in Your algorithm (bubbles, sliders, rules, bans) affects Detoks only** (Nathan). The typical feed is what TikTok would show you, and it has no such controls. This replaces the earlier rule that both rankers honor viewer feedback, so describe the side by side as *a feed you can steer vs. one you can't*, not as objectives alone.
 
 ### Build order
@@ -133,7 +134,7 @@ Also open, from our conversations:
 
 - **Deeper categories**: a vision pass over the clips to check the text-only labels, find clips with several people or a dance challenge, and bubbles you can open into subtopics.
 - **Rules that understand meaning**: "diet" should also find "weight loss" and "slimming". Today rules match words only.
-- **Harm controls**: the labels now carry harm scores, so "keep out body-image content" could be a switch.
+- **Harm controls**: the labels now carry harm scores and Detoks limits flagged clips to 1 in 10 per label; "keep out body-image content" entirely could be a switch.
 - **Kid's feed for parents**: show and edit the rules, which are fixed in code today.
 - **Scripted demo mode**: hide weak clips (text-only, black frames, George's exercise diagram) and reset between visitors.
 - **Where the profile goes next**: export your algorithm as a file and load it on another device.
